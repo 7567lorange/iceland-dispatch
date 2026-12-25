@@ -358,7 +358,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["Flugplan.is", "https://" + "flugplan.is"],
     ["Veður.is Spá", "https://" + "vedur.is"],
     ["Earth Nullschool", "https://earth." + "nullschool.net/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
-    ["FlightRadar24", "https://flightradar24.com"]
+    ["FlightRadar24", "https://www.flight" + "https://radar24.com"]
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank">${l}</a>`).join("");
   function codeColor(c) {
@@ -413,8 +413,53 @@ MOBILE_HTML = """<!DOCTYPE html>
       feed.appendChild(div);
     });
   }
-  loadData();
-  setInterval(() => { state.countdown--; if (state.countdown <= 0) { state.countdown = 15; loadData(); } if (state.data) document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`; }, 1000);
+  // Restore cached weather immediately so the screen is never blank on return
+  try {
+    const saved = localStorage.getItem("iceland_dsp_cache");
+    if (saved) {
+      state.data = JSON.parse(saved);
+      render();
+    }
+  } catch (e) {}
+
+  async function safeLoadData() {
+    const st = document.getElementById("status");
+    if (st) st.textContent = "Refreshing live AWOS...";
+    try {
+      await loadData();
+      if (state.data) {
+        try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
+        document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in 15s`;
+      }
+    } catch (err) {
+      if (st) st.textContent = "Waking server / retrying...";
+    }
+  }
+
+  safeLoadData();
+
+  // Immediately refresh whenever you switch back to the app from another tab/app
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      state.countdown = 15;
+      safeLoadData();
+    }
+  });
+  window.addEventListener("pageshow", () => {
+    state.countdown = 15;
+    safeLoadData();
+  });
+
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    state.countdown -= 1;
+    if (state.countdown <= 0) {
+      state.countdown = 15;
+      safeLoadData();
+    } else if (state.data) {
+      document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`;
+    }
+  }, 1000);
 </script></body></html>
 """
 
