@@ -309,6 +309,8 @@ MOBILE_HTML = """<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Iceland Dispatch</title>
 <link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="apple-touch-icon" href="/icon.svg" />
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -511,6 +513,8 @@ self.addEventListener("fetch", e => {
 });
 """
 
+ICON_SVG = '<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><circle cx="256" cy="256" r="196" fill="none" stroke="#38bdf8" stroke-width="16"/><line x1="256" y1="44" x2="256" y2="88" stroke="#38bdf8" stroke-width="14"/><line x1="256" y1="424" x2="256" y2="468" stroke="#38bdf8" stroke-width="14"/><line x1="44" y1="256" x2="88" y2="256" stroke="#38bdf8" stroke-width="14"/><line x1="424" y1="256" x2="468" y2="256" stroke="#38bdf8" stroke-width="14"/><path d="M256 116 L284 224 L392 260 L392 288 L284 270 L284 348 L324 374 L324 396 L256 380 L188 396 L188 374 L228 348 L228 270 L120 288 L120 260 L228 224 Z" fill="#f1f5f9"/></svg>'
+
 MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
     "short_name": "Iceland Dispatch",
@@ -519,13 +523,18 @@ MANIFEST_JSON = json.dumps({
     "display": "minimal-ui",
     "launch_handler": {"client_mode": "navigate-existing"},
     "background_color": "#0f172a",
-    "theme_color": "#0f172a"
+    "theme_color": "#0f172a",
+    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
 })
 
 class MobileHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/sw.js":
+        if parsed.path == "/icon.svg":
+            body = ICON_SVG.encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "image/svg+xml"); self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/sw.js":
             body = SW_JS.encode("utf-8")
             self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.end_headers()
             self.wfile.write(body)
