@@ -340,7 +340,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
-  <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><button class="btn" onclick="safeLoadData()">Refresh</button></div>
+  <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
   <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
   <div class="route-row">
     <input id="depInp" value="BIKF" maxlength="4" />
@@ -354,7 +354,16 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div class="quick-links" id="quickLinks"></div>
   <div id="feedArea"></div>
 <script>
-  let state = { selected: "BIRK", data: null, countdown: 15 };
+  let state = { selected: "BIRK", data: null, countdown: 15, zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0") };
+  function applyZoom() {
+    document.body.style.zoom = state.zoom;
+    try { localStorage.setItem("iceland_dsp_zoom", String(state.zoom)); } catch (e) {}
+  }
+  function changeZoom(delta) {
+    state.zoom = Math.min(1.35, Math.max(0.8, Math.round((state.zoom + delta) * 10) / 10));
+    applyZoom();
+  }
+  applyZoom();
   const earthHost = ["earth", "nullschool", "net"].join(".");
   const frHost = ["flightradar24", "com"].join(".");
   const links = [
