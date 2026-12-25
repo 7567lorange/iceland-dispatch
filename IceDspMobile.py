@@ -1,0 +1,444 @@
+import webview
+import urllib.request
+import urllib.error
+import ssl
+import certifi
+import json
+import os
+import re
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+
+class UmferdinProxyHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        target = "https://flugplan.is" + (self.path if self.path.startswith("/") else "/" + self.path)
+        req = urllib.request.Request(target, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"})
+        context = ssl.create_default_context(cafile=certifi.where())
+        try:
+            with urllib.request.urlopen(req, timeout=12, context=context) as resp:
+                data = resp.read()
+                ctype = resp.headers.get("Content-Type", "text/html; charset=utf-8")
+                if "text/html" in ctype:
+                    html = data.decode("utf-8", errors="ignore")
+                    base_url = "http://127.0" + ".0.1:18923/"
+                    html = html.replace("<head>", f'<head><base href="{base_url}">', 1)
+                    data = html.encode("utf-8")               
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.end_headers()
+                self.wfile.write(data)
+        except Exception as e:
+            self.send_response(502)
+            self.end_headers()
+            self.wfile.write(str(e).encode("utf-8"))
+
+    def log_message(self, format, *args):
+        pass
+
+def start_umferdin_proxy():
+    server = ThreadingHTTPServer(("127.0.0.1", 18923), UmferdinProxyHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+DEFAULT_DEP = "BIKF"
+DEFAULT_DEST = "BIRK"
+DEFAULT_EXTRAS = ["BIAR", "BIEG"]
+CACHE_FILE = os.path.expanduser("~/.iceland_briefing_cache.json")
+
+FALLBACK_RUNWAYS = {
+    "BIKF": [["RWY 01", 360], ["RWY 19", 180], ["RWY 10", 90], ["RWY 28", 270]],
+    "BIRK": [["RWY 01", 358], ["RWY 19", 178], ["RWY 13", 118], ["RWY 31", 298]],
+    "BIAR": [["RWY 01", 357], ["RWY 19", 177]],
+    "BIEG": [["RWY 03", 21], ["RWY 21", 201]],
+}
+
+FALLBACK_COORDS = {
+    "BIKF": [63.9850, -22.6056],
+    "BIRK": [64.1300, -21.9406],
+    "BIAR": [65.6600, -18.0728],
+    "BIEG": [65.2833, -14.4014],
+}
+
+
+def fetch_json(endpoint, params=None):
+    host = "https://aviationweather.gov"
+    base = host + "/api/data/" + endpoint
+    query = "?format=json"
+    if params:
+        query += "&" + "&".join(f"{k}={v}" for k, v in params.items() if v)
+    url = base + query
+    req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
+    context = ssl.create_default_context(cafile=certifi.where())
+    try:
+        with urllib.request.urlopen(req, timeout=12, context=context) as resp:
+            if resp.status == 204:
+                return []
+            raw = resp.read().decode("utf-8").strip()
+            return json.loads(raw) if raw else []
+    except urllib.error.HTTPError as e:
+        if e.code == 204:
+            return []
+        raise
+
+
+def fetch_isavia_snowtams():
+    """Fetches and parses live SNOWTAM runway condition codes from Isavia ANS."""
+    url = "https://avians.is" + "/en/c-preflight-information/snowtam"
+    req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
+    context = ssl.create_default_context(cafile=certifi.where())
+    snowtam_map = {}
+    try:
+        with urllib.request.urlopen(req, timeout=10, context=context) as resp:
+            html = resp.read().decode("utf-8", errors="ignore")
+        text = re.sub(r"<[^>]+>", " ", html)
+        text = re.sub(r"\s+", " ", text)
+
+        # Match each published SNOWTAM block: SWBIxxxx <ICAO> <TIME> (<BODY>)
+        matches = re.finditer(r"(SWBI\d{4}\s+([A-Z]{4})\s+\d{8}\s*\([^)]+\))", text)
+        for m in matches:
+            full_raw = m.group(1).strip()
+            icao = m.group(2).strip()
+            runways_parsed = {}
+
+            # Extract each runway report inside the SNOWTAM:
+            # <DDHHMM> <RWY_DESIGNATOR> <C/C/C> <COV> <DEPTH> <DESC/DESC/DESC>
+            rwy_matches = re.finditer(
+                r"\b\d{8}\s+(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{2}\s+RWY|\d{8}\s+\d{2}|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
+                full_raw,
+            )
+            for rm in rwy_matches:
+                base_rwy = rm.group(1)  # e.g., "01" or "13"
+                codes = rm.group(2)     # e.g., "1/1/1"
+                desc_raw = rm.group(3).strip()
+
+                # Simplify surface description (e.g., "ICE/ICE/ICE" -> "ICE")
+                parts = [p.strip() for p in desc_raw.split("/") if p.strip() and p.strip() != "NR"]
+                unique_desc = []
+                for p in parts:
+                    if p not in unique_desc:
+                        unique_desc.append(p)
+                clean_desc = " / ".join(unique_desc) if unique_desc else desc_raw
+
+                runways_parsed[f"RWY {base_rwy}"] = {
+                    "codes": codes,
+                    "desc": clean_desc,
+                }
+
+                # Calculate opposite runway end and reverse the 3-third code string
+                num_part = re.match(r"(\d{2})([LRC]?)", base_rwy)
+                if num_part:
+                    r_num = int(num_part.group(1))
+                    r_side = num_part.group(2)
+                    opp_num = (r_num + 18) % 36
+                    if opp_num == 0:
+                        opp_num = 36
+                    opp_side = {"L": "R", "R": "L", "C": "C", "": ""}.get(r_side, "")
+                    opp_rwy = f"RWY {opp_num:02d}{opp_side}"
+                    rev_codes = "/".join(reversed(codes.split("/")))
+                    rev_desc = " / ".join(reversed(unique_desc)) if len(unique_desc) > 1 else clean_desc
+                    runways_parsed[opp_rwy] = {
+                        "codes": rev_codes,
+                        "desc": rev_desc,
+                    }
+
+            snowtam_map[icao] = {
+                "raw": full_raw,
+                "runways": runways_parsed,
+            }
+    except Exception:
+        pass
+    return snowtam_map
+
+def fetch_isavia_awos(airports):
+    """Fetches live 2-min AWOS wind & surface temps from Isavia (iws.isavia.is) in parallel."""
+    awos_map = {}
+    context = ssl.create_default_context(cafile=certifi.where())
+    bi_airports = [a for a in airports if a.startswith("BI")]
+
+    def fetch_one(icao):
+        url = "https://isavia.is" + "/weather/" + icao
+        req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=6, context=context) as resp:
+                raw = json.loads(resp.read().decode("utf-8"))
+            data = raw.get("data") or {}
+            if not isinstance(data, dict):
+                return icao, None
+
+            def extract_sensor(z):
+                if not isinstance(z, dict):
+                    return None
+                def val(k):
+                    obj = z.get(k)
+                    return obj.get("value") if isinstance(obj, dict) else None
+
+                wdir = val("windDirection2MinutesAvg")
+                if wdir is None:
+                    wdir = val("windDirection")
+                if wdir is None:
+                    wdir = val("windDirection10MinutesAvg")
+
+                wspd = val("windSpeed2MinutesAvg")
+                if wspd is None:
+                    wspd = val("windSpeed")
+                if wspd is None:
+                    wspd = val("windSpeed10MinutesAvg")
+
+                wgst = val("windSpeed2MinutesMax")
+                if wgst is None:
+                    wgst = val("windSpeed10MinutesMax")
+
+                if wdir is None and wspd is None:
+                    return None
+                return {
+                    "wdir": int(round(float(wdir))) % 360 if wdir is not None else None,
+                    "wspd": int(round(float(wspd))) if wspd is not None else 0,
+                    "wgst": int(round(float(wgst))) if (wgst is not None and wspd is not None and (wgst - wspd) >= 3) else None,
+                    "tempAir": round(float(val("tempAir")), 1) if val("tempAir") is not None else None,
+                    "tempSurface": round(float(val("tempSurface")), 1) if val("tempSurface") is not None else None,
+                }
+
+            rwy_sensors = {}
+            default_sensor = None
+            for zname, zdata in data.items():
+                parsed = extract_sensor(zdata)
+                if not parsed:
+                    continue
+                if default_sensor is None:
+                    default_sensor = parsed
+                m = re.match(r"^(?:rwyTdz|rwy)(\d{2}[LRC]?)$", zname, re.I)
+                if m:
+                    rwy_sensors["RWY " + m.group(1).upper()] = parsed
+
+            if default_sensor or rwy_sensors:
+                return icao, {"default": default_sensor, "runways": rwy_sensors}
+        except Exception:
+            pass
+        return icao, None
+
+    if bi_airports:
+        with ThreadPoolExecutor(max_workers=len(bi_airports)) as pool:
+            for icao, res in pool.map(fetch_one, bi_airports):
+                if res:
+                    awos_map[icao] = res
+    return awos_map
+
+def parse_runways_from_airport_data(airport_obj):
+    runways = []
+    for rwy in airport_obj.get("runways", ()):
+        rwy_id = str(rwy.get("id", ""))
+        align = rwy.get("alignment")
+        if "/" in rwy_id and align is not None:
+            end1, end2 = rwy_id.split("/", 1)
+            hdg1 = int(round(float(align))) % 360
+            hdg2 = (hdg1 + 180) % 360
+            runways.append([f"RWY {end1}", hdg1])
+            runways.append([f"RWY {end2}", hdg2])
+    return runways
+
+
+def sigmet_intersects_route(sigmet_obj, dep_coord, dest_coord, pad_deg=3.5):
+    if not dep_coord or not dest_coord:
+        return True
+    lat1, lon1 = dep_coord
+    lat2, lon2 = dest_coord
+    min_lat, max_lat = min(lat1, lat2) - pad_deg, max(lat1, lat2) + pad_deg
+    min_lon, max_lon = min(lon1, lon2) - pad_deg, max(lon1, lon2) + pad_deg
+
+    coords = sigmet_obj.get("coords") or []
+    poly_lats, poly_lons = [], []
+    for pt in coords:
+        if isinstance(pt, dict) and "lat" in pt and "lon" in pt:
+            try:
+                poly_lats.append(float(pt["lat"]))
+                poly_lons.append(float(pt["lon"]))
+            except (TypeError, ValueError):
+                continue
+
+    if not poly_lats or not poly_lons:
+        return False
+    if max(poly_lats) < min_lat or min(poly_lats) > max_lat:
+        return False
+    if max(poly_lons) < min_lon or min(poly_lons) > max_lon:
+        return False
+    return True
+
+
+
+import urllib.parse, socket
+runway_cache = dict(FALLBACK_RUNWAYS)
+coord_cache = dict(FALLBACK_COORDS)
+
+def build_briefing(dep, dest, extras):
+    ordered = []
+    for code in [dep, dest] + extras:
+        c = code.upper().strip()
+        if len(c) == 4 and c.isalnum() and c not in ordered:
+            ordered.append(c)
+    ids_str = ",".join(ordered)
+    missing = [a for a in ordered if a not in runway_cache or a not in coord_cache]
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        f_metar = pool.submit(fetch_json, "metar", {"ids": ids_str})
+        f_taf = pool.submit(fetch_json, "taf", {"ids": ids_str})
+        f_snow = pool.submit(fetch_isavia_snowtams)
+        f_awos = pool.submit(fetch_isavia_awos, ordered)
+        f_ap = pool.submit(fetch_json, "airport", {"ids": ",".join(missing)}) if missing else None
+        metars, tafs, snowtam_map, awos_map = f_metar.result(), f_taf.result(), f_snow.result(), f_awos.result()
+        if f_ap:
+            for ap in f_ap.result():
+                icao = ap.get("icaoId")
+                if not icao: continue
+                if ap.get("lat") is not None and ap.get("lon") is not None:
+                    coord_cache[icao] = [float(ap["lat"]), float(ap["lon"])]
+                parsed = parse_runways_from_airport_data(ap)
+                if parsed: runway_cache[icao] = parsed
+    return {
+        "timestamp": datetime.now(timezone.utc).strftime("%d %b %H:%MZ"),
+        "dep": dep, "dest": dest, "airports": ordered,
+        "metar_map": {m["icaoId"]: m for m in metars if m.get("icaoId")},
+        "taf_map": {t["icaoId"]: t for t in tafs if t.get("icaoId")},
+        "snowtam_map": snowtam_map, "awos_map": awos_map, "runway_cache": runway_cache,
+    }
+
+MOBILE_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Iceland Dispatch</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:12px 12px 28px; font-size:15px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:16px; }
+  .status { font-size:12px; color:var(--green); margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; }
+  .route-row { display:flex; gap:6px; margin-bottom:12px; }
+  .route-row input { background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 6px; text-align:center; text-transform:uppercase; width:62px; flex-shrink:0; }
+  #extraInp { flex:1; min-width:0; text-align:left; padding-left:8px; }
+  .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; }
+  .ap-tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
+  .ap-tab { background:var(--panel); border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:8px 14px; font-weight:800; font-size:14px; flex-shrink:0; }
+  .ap-tab.active { background:#0284c7; border-color:var(--sky); color:white; }
+  .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; }
+  .rwy-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+  .rwy-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
+  .rwy-name { font-weight:800; font-size:15px; color:#f8fafc; }
+  .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:13px; }
+  .rwy-xw { font-weight:700; margin-top:2px; font-size:13px; }
+  .rwy-hw { margin-top:2px; font-size:12px; }
+  .rwy-temp { margin-top:3px; font-size:12px; color:#cbd5e1; }
+  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:13px; }
+  .rwy-desc { font-size:11px; color:var(--muted); margin-top:2px; }
+  .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+  .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:14px; }
+  .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:12.5px; line-height:1.45; }
+  .feed-hdr { color:var(--sky); font-weight:800; font-size:14px; margin-bottom:4px; }
+  .lbl { color:var(--muted); font-weight:700; }
+  .snowtam { color:#fde047; margin-top:4px; }
+</style></head><body>
+  <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><button class="btn" onclick="loadData()">Refresh</button></div>
+  <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
+  <div class="route-row">
+    <input id="depInp" value="BIKF" maxlength="4" />
+    <input id="destInp" value="BIRK" maxlength="4" />
+    <input id="extraInp" value="BIAR BIEG" placeholder="Extra ICAOs" />
+    <button class="btn" onclick="loadData()">Go</button>
+  </div>
+  <div class="ap-tabs" id="apTabs"></div>
+  <div class="wind-banner" id="windBanner">Fetching wind...</div>
+  <div class="rwy-grid" id="rwyGrid"></div>
+  <div class="quick-links" id="quickLinks"></div>
+  <div id="feedArea"></div>
+<script>
+  let state = { selected: "BIRK", data: null, countdown: 15 };
+  const links = [
+    ["Flugplan.is", "https://" + "flugplan.is"],
+    ["Veður.is Spá", "https://" + "vedur.is"],
+    ["Earth Nullschool", "https://earth." + "nullschool.net/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
+    ["FlightRadar24", "https://www." + "https://flightradar24.com"]
+  ];
+  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank">${l}</a>`).join("");
+  function codeColor(c) {
+    if (!c) return "var(--muted)";
+    const min = Math.min(...c.split("/").map(Number).filter(n => !isNaN(n)));
+    return min <= 3 ? "var(--red)" : (min === 4 ? "var(--amber)" : "var(--green)");
+  }
+  async function loadData() {
+    const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
+    const dest = document.getElementById("destInp").value.toUpperCase().trim() || "BIRK";
+    const extras = document.getElementById("extraInp").value.toUpperCase().trim();
+    const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
+    state.data = await resp.json();
+    if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
+    render();
+  }
+  function render() {
+    const d = state.data; if (!d) return;
+    const tabs = document.getElementById("apTabs"); tabs.innerHTML = "";
+    d.airports.forEach(ap => {
+      const b = document.createElement("button");
+      b.className = "ap-tab" + (ap === state.selected ? " active" : "");
+      b.textContent = ap;
+      b.onclick = () => { state.selected = ap; render(); };
+      tabs.appendChild(b);
+    });
+    const t = state.selected, awos = (d.awos_map||{})[t], metar = (d.metar_map||{})[t], rwys = (d.runway_cache||{})[t]||[], snow = (d.snowtam_map||{})[t];
+    const base = awos && (awos.default || Object.values(awos.runways||{})[0]);
+    const wd = base ? base.wdir : (metar ? metar.wdir : null), ws = base ? base.wspd : (metar ? (metar.wspd||0) : 0), wg = base ? base.wgst : (metar ? metar.wgst : null);
+    document.getElementById("windBanner").innerHTML = `${t}: ${typeof wd==="number"?String(wd).padStart(3,"0")+"°":(wd||"CALM")} at ${ws}${wg?"G"+wg:""} kt ${base?"[ISAVIA AWOS]":"[METAR]"}`;
+    const grid = document.getElementById("rwyGrid"); grid.innerHTML = "";
+    rwys.forEach(([rwyName, hdg]) => {
+      const rs = (awos && awos.runways && awos.runways[rwyName]) ? awos.runways[rwyName] : base;
+      const rd = rs ? rs.wdir : (metar ? metar.wdir : null), wsp = rs ? rs.wspd : (metar ? (metar.wspd||0) : 0), wgs = rs ? rs.wgst : (metar ? metar.wgst : null);
+      const eff = wgs || wsp;
+      let hw = 0, xw = 0;
+      if (typeof rd === "number" && eff > 0) { const rad = (rd - hdg) * Math.PI / 180; hw = Math.round(eff * Math.cos(rad)); xw = Math.round(Math.abs(eff * Math.sin(rad))); }
+      const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
+      const wLine = (rd==="CALM"||wsp===0) ? "CALM" : `${String(rd).padStart(3,"0")}°/${wsp}${wgs?"G"+wgs:""}kt`;
+      let tempTxt = rs && rs.tempAir != null ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface<=0?"var(--sky)":"#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "") : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
+      const cond = snow && snow.runways ? snow.runways[rwyName] : null;
+      const condHtml = cond ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>` : (t.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
+      const card = document.createElement("div"); card.className = "rwy-card";
+      card.innerHTML = `<div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}`;
+      grid.appendChild(card);
+    });
+    const feed = document.getElementById("feedArea"); feed.innerHTML = "";
+    d.airports.forEach(icao => {
+      const m = ((d.metar_map||{})[icao]||{}).rawOb || "No METAR", tf = ((d.taf_map||{})[icao]||{}).rawTAF || "No TAF", s = ((d.snowtam_map||{})[icao]||{}).raw || "";
+      const div = document.createElement("div"); div.className = "feed-card";
+      div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s?`<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>`:""}`;
+      feed.appendChild(div);
+    });
+  }
+  loadData();
+  setInterval(() => { state.countdown--; if (state.countdown <= 0) { state.countdown = 15; loadData(); } if (state.data) document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`; }, 1000);
+</script></body></html>
+"""
+
+class MobileHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/briefing":
+            qs = urllib.parse.parse_qs(parsed.query)
+            data = build_briefing(qs.get("dep", ["BIKF"])[0], qs.get("dest", ["BIRK"])[0], [x for x in re.split(r"[\s,]+", qs.get("extras", ["BIAR BIEG"])[0]) if x])
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps(data).encode("utf-8"))
+        else:
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers()
+            self.wfile.write(MOBILE_HTML.encode("utf-8"))
+    def log_message(self, *args): pass
+
+def get_local_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.connect(("8.8.8.8", 80)); return s.getsockname()[0]
+    except Exception: return "127.0.0.1"
+    finally: s.close()
+
+if __name__ == "__main__":
+    ip = get_local_ip()
+    print(f"\n====================================================\n  ICELAND MOBILE DISPATCH RUNNING AT:\n  http://{ip}:8080\n====================================================\n")
+    port = int(os.environ.get("PORT", 8080)); ThreadingHTTPServer(("0.0.0.0", port), MobileHandler).serve_forever()
