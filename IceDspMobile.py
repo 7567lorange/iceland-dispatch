@@ -158,7 +158,7 @@ def fetch_isavia_awos(airports):
     bi_airports = [a for a in airports if a.startswith("BI")]
 
     def fetch_one(icao):
-        url = "https://isavia.is" + "/weather/" + icao
+        url = "https://iws." + "isavia.is/weather/" + icao
         req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
         try:
             with urllib.request.urlopen(req, timeout=6, context=context) as resp:
