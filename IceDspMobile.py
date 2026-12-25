@@ -360,9 +360,9 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["Flugplan.is", "https://flugplan.is"],
     ["Veður.is Spá", "https://vedur.is"],
     ["Earth Nullschool", "https://nullschool.net"],
-    ["FlightRadar24", "https://www." + frHost + "/64.5,-18.5/6"]
+    ["FlightRadar24", "https://flightradar24.com"]
   ];
-  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank">${l}</a>`).join("");
+  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_top">${l}</a>`).join("");
 
   function codeColor(c) {
     if (!c) return "var(--muted)";
