@@ -358,7 +358,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["Flugplan.is", "https://" + "flugplan.is"],
     ["Veður.is Spá", "https://" + "vedur.is"],
     ["Earth Nullschool", "https://earth." + "nullschool.net/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
-    ["FlightRadar24", "https://www." + "https://flightradar24.com"]
+    ["FlightRadar24", "https://www.flight" + "https://radar24.com"]
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank">${l}</a>`).join("");
   function codeColor(c) {
