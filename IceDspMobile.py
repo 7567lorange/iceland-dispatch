@@ -1,4 +1,4 @@
-import webview
+
 import urllib.request
 import urllib.error
 import ssl
