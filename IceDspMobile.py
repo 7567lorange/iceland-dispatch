@@ -515,7 +515,9 @@ MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
     "short_name": "Iceland Dispatch",
     "start_url": "/",
-    "display": "standalone",
+    "scope": "/",
+    "display": "minimal-ui",
+    "launch_handler": {"client_mode": "navigate-existing"},
     "background_color": "#0f172a",
     "theme_color": "#0f172a"
 })
