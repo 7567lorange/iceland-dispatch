@@ -470,7 +470,45 @@ MOBILE_HTML = """<!DOCTYPE html>
       document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`;
     }
   }, 1000);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
 </script></body></html>
+"""
+
+SW_JS = """
+const CACHE_NAME = "iceland-dispatch-v1";
+self.addEventListener("install", e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(self.clients.claim());
+});
+self.addEventListener("fetch", e => {
+  const url = new URL(e.request.url);
+  if (url.pathname === "/api/briefing") {
+    e.respondWith(
+      fetch(e.request).then(res => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  e.respondWith(
+    caches.match(e.request).then(cached => {
+      const net = fetch(e.request).then(res => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+        return res;
+      }).catch(() => cached);
+      return cached || net;
+    })
+  );
+});
 """
 
 MANIFEST_JSON = json.dumps({
@@ -485,7 +523,11 @@ MANIFEST_JSON = json.dumps({
 class MobileHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/manifest.json":
+        if parsed.path == "/sw.js":
+            body = SW_JS.encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/manifest.json":
             body = MANIFEST_JSON.encode("utf-8")
             self.send_response(200); self.send_header("Content-Type", "application/manifest+json"); self.end_headers()
             self.wfile.write(body)
