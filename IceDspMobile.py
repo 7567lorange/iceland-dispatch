@@ -355,14 +355,15 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div id="feedArea"></div>
 <script>
   let state = { selected: "BIRK", data: null, countdown: 15 };
-  const frHost = ["flight", "radar24", "com"].join(".");
+  const earthHost = ["earth", "nullschool", "net"].join(".");
+  const frHost = ["flightradar24", "com"].join(".");
   const links = [
     ["Flugplan.is", "https://flugplan.is"],
     ["Veður.is Spá", "https://vedur.is"],
-    ["Earth Nullschool", "https://nullschool.net"],
-    ["FlightRadar24", "https://www." + frHost + "/64.5,-18.5/6"]
+    ["Earth Nullschool", "https://" + earthHost + "/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
+    ["FlightRadar24", "https://" + frHost]
   ];
-  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank">${l}</a>`).join("");
+  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_top">${l}</a>`).join("");
 
   function codeColor(c) {
     if (!c) return "var(--muted)";
