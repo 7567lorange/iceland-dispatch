@@ -308,6 +308,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Iceland Dispatch</title>
+<link rel="manifest" href="/manifest.json" />
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -339,13 +340,13 @@ MOBILE_HTML = """<!DOCTYPE html>
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
-  <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><button class="btn" onclick="loadData()">Refresh</button></div>
+  <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><button class="btn" onclick="safeLoadData()">Refresh</button></div>
   <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
   <div class="route-row">
     <input id="depInp" value="BIKF" maxlength="4" />
     <input id="destInp" value="BIRK" maxlength="4" />
     <input id="extraInp" value="BIAR BIEG" placeholder="Extra ICAOs" />
-    <button class="btn" onclick="loadData()">Go</button>
+    <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
   <div class="ap-tabs" id="apTabs"></div>
   <div class="wind-banner" id="windBanner">Fetching wind...</div>
@@ -354,25 +355,73 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div id="feedArea"></div>
 <script>
   let state = { selected: "BIRK", data: null, countdown: 15 };
+  const frHost = ["flight", "radar24", "com"].join(".");
   const links = [
-    ["Flugplan.is", "https://" + "flugplan.is"],
-    ["Veður.is Spá", "https://" + "vedur.is"],
-    ["Earth Nullschool", "https://earth." + "nullschool.net/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
-    ["FlightRadar24", "https://www.flight" + "https://radar24.com"]
+    ["Flugplan.is", "https://flugplan.is"],
+    ["Veður.is Spá", "https://vedur.is"],
+    ["Earth Nullschool", "https://nullschool.net"],
+    ["FlightRadar24", "https://www." + frHost + "/64.5,-18.5/6"]
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank">${l}</a>`).join("");
+
   function codeColor(c) {
     if (!c) return "var(--muted)";
     const min = Math.min(...c.split("/").map(Number).filter(n => !isNaN(n)));
     return min <= 3 ? "var(--red)" : (min === 4 ? "var(--amber)" : "var(--green)");
   }
-  // 1. Immediately draw last saved weather in 0ms so screen is NEVER blank
+
+  async function loadData() {
+    const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
+    const dest = document.getElementById("destInp").value.toUpperCase().trim() || "BIRK";
+    const extras = document.getElementById("extraInp").value.toUpperCase().trim();
+    const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
+    state.data = await resp.json();
+    if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
+    render();
+  }
+
+  function render() {
+    const d = state.data; if (!d) return;
+    const tabs = document.getElementById("apTabs"); tabs.innerHTML = "";
+    d.airports.forEach(ap => {
+      const b = document.createElement("button");
+      b.className = "ap-tab" + (ap === state.selected ? " active" : "");
+      b.textContent = ap;
+      b.onclick = () => { state.selected = ap; render(); };
+      tabs.appendChild(b);
+    });
+    const t = state.selected, awos = (d.awos_map||{})[t], metar = (d.metar_map||{})[t], rwys = (d.runway_cache||{})[t]||[], snow = (d.snowtam_map||{})[t];
+    const base = awos && (awos.default || Object.values(awos.runways||{})[0]);
+    const wd = base ? base.wdir : (metar ? metar.wdir : null), ws = base ? base.wspd : (metar ? (metar.wspd||0) : 0), wg = base ? base.wgst : (metar ? metar.wgst : null);
+    document.getElementById("windBanner").innerHTML = `${t}: ${typeof wd==="number"?String(wd).padStart(3,"0")+"°":(wd||"CALM")} at ${ws}${wg?"G"+wg:""} kt ${base?"[ISAVIA AWOS]":"[METAR]"}`;
+    const grid = document.getElementById("rwyGrid"); grid.innerHTML = "";
+    rwys.forEach(([rwyName, hdg]) => {
+      const rs = (awos && awos.runways && awos.runways[rwyName]) ? awos.runways[rwyName] : base;
+      const rd = rs ? rs.wdir : (metar ? metar.wdir : null), wsp = rs ? rs.wspd : (metar ? (metar.wspd||0) : 0), wgs = rs ? rs.wgst : (metar ? metar.wgst : null);
+      const eff = wgs || wsp;
+      let hw = 0, xw = 0;
+      if (typeof rd === "number" && eff > 0) { const rad = (rd - hdg) * Math.PI / 180; hw = Math.round(eff * Math.cos(rad)); xw = Math.round(Math.abs(eff * Math.sin(rad))); }
+      const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
+      const wLine = (rd==="CALM"||wsp===0) ? "CALM" : `${String(rd).padStart(3,"0")}°/${wsp}${wgs?"G"+wgs:""}kt`;
+      let tempTxt = rs && rs.tempAir != null ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface<=0?"var(--sky)":"#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "") : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
+      const cond = snow && snow.runways ? snow.runways[rwyName] : null;
+      const condHtml = cond ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>` : (t.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
+      const card = document.createElement("div"); card.className = "rwy-card";
+      card.innerHTML = `<div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}`;
+      grid.appendChild(card);
+    });
+    const feed = document.getElementById("feedArea"); feed.innerHTML = "";
+    d.airports.forEach(icao => {
+      const m = ((d.metar_map||{})[icao]||{}).rawOb || "No METAR", tf = ((d.taf_map||{})[icao]||{}).rawTAF || "No TAF", s = ((d.snowtam_map||{})[icao]||{}).raw || "";
+      const div = document.createElement("div"); div.className = "feed-card";
+      div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s?`<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>`:""}`;
+      feed.appendChild(div);
+    });
+  }
+
   try {
     const saved = localStorage.getItem("iceland_dsp_cache");
-    if (saved) {
-      state.data = JSON.parse(saved);
-      render();
-    }
+    if (saved) { state.data = JSON.parse(saved); render(); }
   } catch (e) {}
 
   async function safeLoadData() {
@@ -392,15 +441,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   safeLoadData();
 
   function resumeApp() {
-    // Re-draw cached data immediately if DOM cleared, then fetch live update
     if (state.data) render();
     state.countdown = 15;
     safeLoadData();
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") resumeApp();
-  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resumeApp(); });
   window.addEventListener("pageshow", resumeApp);
   window.addEventListener("focus", resumeApp);
 
@@ -431,23 +477,15 @@ class MobileHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/manifest.json":
             body = MANIFEST_JSON.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/manifest+json")
-            self.end_headers()
+            self.send_response(200); self.send_header("Content-Type", "application/manifest+json"); self.end_headers()
             self.wfile.write(body)
         elif parsed.path == "/api/briefing":
             qs = urllib.parse.parse_qs(parsed.query)
             data = build_briefing(qs.get("dep", ["BIKF"])[0], qs.get("dest", ["BIRK"])[0], [x for x in re.split(r"[\s,]+", qs.get("extras", ["BIAR BIEG"])[0]) if x])
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store"); self.end_headers()
             self.wfile.write(json.dumps(data).encode("utf-8"))
         else:
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.end_headers()
             self.wfile.write(MOBILE_HTML.encode("utf-8"))
     def log_message(self, *args): pass
 
