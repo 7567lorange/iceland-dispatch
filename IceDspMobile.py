@@ -309,8 +309,8 @@ MOBILE_HTML = """<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Iceland Dispatch</title>
 <link rel="manifest" href="/manifest.json" />
-<link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<link rel="apple-touch-icon" href="/icon.svg" />
+<link rel="icon" type="image/png" href="/icon.png" />
+<link rel="apple-touch-icon" href="/icon.png" />
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -513,7 +513,8 @@ self.addEventListener("fetch", e => {
 });
 """
 
-ICON_SVG = '<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><circle cx="256" cy="256" r="196" fill="none" stroke="#38bdf8" stroke-width="16"/><line x1="256" y1="44" x2="256" y2="88" stroke="#38bdf8" stroke-width="14"/><line x1="256" y1="424" x2="256" y2="468" stroke="#38bdf8" stroke-width="14"/><line x1="44" y1="256" x2="88" y2="256" stroke="#38bdf8" stroke-width="14"/><line x1="424" y1="256" x2="468" y2="256" stroke="#38bdf8" stroke-width="14"/><path d="M256 116 L284 224 L392 260 L392 288 L284 270 L284 348 L324 374 L324 396 L256 380 L188 396 L188 374 L228 348 L228 270 L120 288 L120 260 L228 224 Z" fill="#f1f5f9"/></svg>'
+import base64
+ICON_PNG = base64.b64decode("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")
 
 MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
@@ -524,15 +525,15 @@ MANIFEST_JSON = json.dumps({
     "launch_handler": {"client_mode": "navigate-existing"},
     "background_color": "#0f172a",
     "theme_color": "#0f172a",
-    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+    "icons": [{"src": "/icon.png", "sizes": "any", "type": "image/png", "purpose": "any maskable"}]
 })
 
 class MobileHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/icon.svg":
-            body = ICON_SVG.encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type", "image/svg+xml"); self.end_headers()
+        if parsed.path == "/icon.png":
+            body = ICON_PNG
+            self.send_response(200); self.send_header("Content-Type", "image/png"); self.end_headers()
             self.wfile.write(body)
         elif parsed.path == "/sw.js":
             body = SW_JS.encode("utf-8")
