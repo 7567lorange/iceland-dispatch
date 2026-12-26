@@ -325,6 +325,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .ap-tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
   .ap-tab { background:var(--panel); border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:8px 14px; font-weight:800; font-size:14px; flex-shrink:0; }
   .ap-tab.active { background:#0284c7; border-color:var(--sky); color:white; }
+  .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; }
   .rwy-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
   .rwy-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
@@ -350,8 +351,10 @@ MOBILE_HTML = """<!DOCTYPE html>
     <input id="extraInp" value="BIAR BIEG" placeholder="Extra ICAOs" />
     <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
-  <div class="ap-tabs" id="apTabs"></div>
-  <div class="wind-banner" id="windBanner">Fetching wind...</div>
+  <div class="sticky-hdr">
+    <div class="ap-tabs" id="apTabs"></div>
+    <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
+  </div>
   <div class="rwy-grid" id="rwyGrid"></div>
   <div class="quick-links" id="quickLinks"></div>
   <div id="feedArea"></div>
