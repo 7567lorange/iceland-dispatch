@@ -376,7 +376,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["Veður.is Spá", "https://vedur.is"],
     ["Earth Nullschool", "https://" + earthHost + "/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
     ["FlightRadar24", "https://" + frHost],
-    ["Flight Calc", "https://tryout-3gc0.onrender.com"]
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_top">${l}</a>`).join("");
 
