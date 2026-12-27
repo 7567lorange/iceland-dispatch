@@ -442,7 +442,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v9";
+const CACHE_NAME = "iceland-dispatch-v10";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -521,7 +521,6 @@ MANIFEST_JSON = json.dumps({
     "theme_color": "#0f172a",
     "icons": [
         {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-        {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
     ]
 })
 
