@@ -293,7 +293,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
-  <div class="topbar"><div class="title">AS ICELAND DISPATCH</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
+  <div class="topbar"><div class="title">AS_ICE DISPATCH</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
   <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
   <div class="route-row">
     <input id="depInp" value="BIKF" maxlength="4" />
@@ -483,7 +483,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v13";
+const CACHE_NAME = "iceland-dispatch-v14";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
