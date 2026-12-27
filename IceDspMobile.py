@@ -224,8 +224,10 @@ def build_briefing(dep, dest, extras):
                 parsed = parse_runways_from_airport_data(ap)
                 if parsed:
                     runway_cache[icao] = parsed
+    now_utc = datetime.now(timezone.utc)
     return {
-        "timestamp": datetime.now(timezone.utc).strftime("%d %b %H:%MZ"),
+        "timestamp": now_utc.strftime("%d %b %H:%MZ"),
+        "timestamp_ms": int(now_utc.timestamp() * 1000),
         "dep": dep,
         "dest": dest,
         "airports": ordered,
@@ -235,7 +237,6 @@ def build_briefing(dep, dest, extras):
         "awos_map": awos_map,
         "runway_cache": runway_cache,
     }
-
 
 MOBILE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8" />
@@ -252,7 +253,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:12px 12px 28px; font-size:15px; }
   .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
   .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:16px; }
-  .status { font-size:12px; color:var(--green); margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; }
+  .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
+  .disclaimer strong { color:#fde047; }
+  .disclaimer a { color:var(--sky); text-decoration:underline; }
+  .status { font-size:12px; color:var(--green); margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; line-height:1.35; }
+  .status.aging { color:var(--amber); }
+  .status.stale { color:var(--red); font-weight:700; }
   .route-row { display:flex; gap:6px; margin-bottom:12px; }
   .route-row input { background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 6px; text-align:center; text-transform:uppercase; width:62px; flex-shrink:0; }
   #extraInp { flex:1; min-width:0; text-align:left; padding-left:8px; }
@@ -288,6 +294,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
   <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
+  <div class="disclaimer">
+  <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
+  </div>
   <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
   <div class="route-row">
     <input id="depInp" value="BIKF" maxlength="4" />
@@ -308,8 +317,8 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div class="rwy-grid" id="rwyGrid"></div>
   <div class="quick-links" id="quickLinks"></div>
   <div id="feedArea"></div>
-<script>
-  let state = { selected: "BIRK", data: null, countdown: 15, zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0") };
+  <script>
+  let state = { selected: "BIRK", data: null, countdown: 15, isFetching: false, zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0") };
   function applyZoom() {
     document.body.style.fontSize = (15 * state.zoom) + "px";
     try { localStorage.setItem("iceland_dsp_zoom", String(state.zoom)); } catch (e) {}
@@ -335,16 +344,36 @@ MOBILE_HTML = """<!DOCTYPE html>
     return min <= 3 ? "var(--red)" : (min === 4 ? "var(--amber)" : "var(--green)");
   }
 
+  function updateStatusBar() {
+    if (state.isFetching || !state.data) return;
+    const st = document.getElementById("status");
+    if (!st) return;
+
+    const tsMs = state.data.timestamp_ms;
+    const ageMins = typeof tsMs === "number" ? Math.max(0, Math.floor((Date.now() - tsMs) / 60000)) : 0;
+
+    st.classList.remove("aging", "stale");
+    if (ageMins < 10) {
+      st.textContent = `🟢 Updated ${state.data.timestamp} (${ageMins}m ago) | Next refresh in ${state.countdown}s`;
+    } else if (ageMins < 30) {
+      st.classList.add("aging");
+      st.textContent = `🟡 Updated ${state.data.timestamp} ⚠️ (${ageMins}m old) | Next refresh in ${state.countdown}s`;
+    } else {
+      st.classList.add("stale");
+      st.textContent = `🔴 Updated ${state.data.timestamp} 🚨 STALE DATA (${ageMins}m old) — Verify via Flugplan.is`;
+    }
+  }
+
   async function loadData() {
     const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
     const dest = document.getElementById("destInp").value.toUpperCase().trim() || "BIRK";
     const extras = document.getElementById("extraInp").value.toUpperCase().trim();
     const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
     state.data = await resp.json();
+    if (!state.data.timestamp_ms) state.data.timestamp_ms = Date.now();
     if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
     render();
   }
-
   function render() {
     const d = state.data; if (!d) return;
     const tabs = document.getElementById("apTabs"); tabs.innerHTML = "";
@@ -385,6 +414,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s?`<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>`:""}`;
       feed.appendChild(div);
     });
+    updateStatusBar();
   }
 
   try {
@@ -394,15 +424,25 @@ MOBILE_HTML = """<!DOCTYPE html>
 
   async function safeLoadData() {
     const st = document.getElementById("status");
-    if (st) st.textContent = "Refreshing live AWOS...";
+    state.isFetching = true;
+    if (st) {
+      st.classList.remove("aging", "stale");
+      st.textContent = "Refreshing live AWOS...";
+    }
     try {
       await loadData();
+      state.isFetching = false;
       if (state.data) {
         try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
-        document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in 15s`;
+        updateStatusBar();
       }
     } catch (err) {
-      if (st) st.textContent = "Waking server (takes ~15s)...";
+      state.isFetching = false;
+      if (state.data) {
+        updateStatusBar();
+      } else if (st) {
+        st.textContent = "Waking server (takes ~15s)...";
+      }
     }
   }
 
@@ -425,7 +465,8 @@ MOBILE_HTML = """<!DOCTYPE html>
       state.countdown = 15;
       safeLoadData();
     } else if (state.data) {
-      document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`;    }
+      updateStatusBar();
+    }
   }, 1000);
   window.addEventListener("scroll", () => {
     const grid = document.getElementById("rwyGrid");
@@ -442,7 +483,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v10";
+const CACHE_NAME = "iceland-dispatch-v11";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
