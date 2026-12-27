@@ -263,22 +263,23 @@ MOBILE_HTML = """<!DOCTYPE html>
   .ap-tab.active { background:#0284c7; border-color:var(--sky); color:white; }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; }
-  .rwy-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+  .rwy-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(11.5em, 1fr)); gap:8px; margin-bottom:16px; }
   .rwy-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
-  .rwy-name { font-weight:800; font-size:15px; color:#f8fafc; }
-  .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:13px; }
-  .rwy-xw { font-weight:700; margin-top:2px; font-size:13px; }
-  .rwy-hw { margin-top:2px; font-size:12px; }
-  .rwy-temp { margin-top:3px; font-size:12px; color:#cbd5e1; }
-  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:13px; }
-  .rwy-desc { font-size:11px; color:var(--muted); margin-top:2px; }
+  .rwy-name { font-weight:800; font-size:1em; color:#f8fafc; }
+  .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:0.87em; }
+  .rwy-xw { font-weight:700; margin-top:2px; font-size:0.87em; }
+  .rwy-hw { margin-top:2px; font-size:0.8em; }
+  .rwy-temp { margin-top:3px; font-size:0.8em; color:#cbd5e1; }
+  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; }
+  .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; }
   .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
-  .wind-dial { position:relative; width:44px; height:44px; flex-shrink:0; border:1px solid var(--border); border-radius:50%; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; }
+  .rwy-top > div:first-child { min-width:0; }
+  .wind-dial { position:relative; width:42px; height:42px; flex-shrink:0; border:1px solid var(--border); border-radius:50%; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; }
   .wind-dial .n-lbl { position:absolute; top:-6px; left:50%; transform:translateX(-50%); background:var(--panel); padding:0 3px; font-size:9px; font-weight:800; color:var(--muted); line-height:1; }
   .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
-  .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:14px; }
-  .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:12.5px; line-height:1.45; }
-  .feed-hdr { color:var(--sky); font-weight:800; font-size:14px; margin-bottom:4px; }
+  .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:0.93em; }
+  .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
+  .feed-hdr { color:var(--sky); font-weight:800; font-size:0.95em; margin-bottom:4px; }
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
@@ -300,7 +301,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 <script>
   let state = { selected: "BIRK", data: null, countdown: 15, zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0") };
   function applyZoom() {
-    document.body.style.zoom = state.zoom;
+    document.body.style.fontSize = (15 * state.zoom) + "px";
     try { localStorage.setItem("iceland_dsp_zoom", String(state.zoom)); } catch (e) {}
   }
   function changeZoom(delta) {
