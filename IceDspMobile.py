@@ -259,9 +259,13 @@ MOBILE_HTML = """<!DOCTYPE html>
   .status { font-size:12px; color:var(--green); margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; line-height:1.35; }
   .status.aging { color:var(--amber); }
   .status.stale { color:var(--red); font-weight:700; }
-  .route-row { display:flex; gap:6px; margin-bottom:12px; }
-  .route-row input { background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 6px; text-align:center; text-transform:uppercase; width:62px; flex-shrink:0; }
-  #extraInp { flex:1; min-width:0; text-align:left; padding-left:8px; }
+  .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
+  .field-lbl { font-size:10px; font-weight:800; color:var(--muted); font-family:"SF Mono",Menlo,monospace; padding-left:2px; letter-spacing:0.5px; }
+  .route-row { display:flex; gap:6px; margin-bottom:8px; align-items:flex-end; }
+  .route-row input { width:100%; background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 4px; text-align:center; text-transform:uppercase; }
+  .fav-row { display:flex; gap:6px; margin-bottom:12px; }
+  .fav-row input { flex:1; min-width:0; background:#162032; border:1px dashed var(--border); border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; padding:6px 4px; text-align:center; text-transform:uppercase; }
+  .route-row .btn { height:36px; flex-shrink:0; }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; }
   .ap-tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
   .ap-tab { background:var(--panel); border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:8px 14px; font-weight:800; font-size:14px; flex-shrink:0; }
@@ -295,12 +299,27 @@ MOBILE_HTML = """<!DOCTYPE html>
 </style></head><body>
   <div class="topbar"><div class="title">AS_ICE DISPATCH</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
   <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
-  <div class="route-row">
+<div class="route-row">
+  <div class="field-grp">
+    <label class="field-lbl" for="depInp">DEP</label>
     <input id="depInp" value="BIKF" maxlength="4" />
-    <input id="destInp" value="BIRK" maxlength="4" />
-    <input id="extraInp" value="BIAR BIEG" placeholder="Extra ICAOs" />
-    <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
+  <div class="field-grp">
+    <label class="field-lbl" for="destInp">DEST</label>
+    <input id="destInp" value="BIRK" maxlength="4" />
+  </div>
+  <div class="field-grp">
+    <label class="field-lbl" for="altInp">ALT</label>
+    <input id="altInp" value="" placeholder="----" maxlength="4" />
+  </div>
+  <button class="btn" onclick="safeLoadData()">Go</button>
+</div>
+<div class="fav-row" title="4 Quick-Access Airports (Saved Automatically)">
+  <input class="fav-inp" maxlength="4" />
+  <input class="fav-inp" maxlength="4" />
+  <input class="fav-inp" maxlength="4" />
+  <input class="fav-inp" maxlength="4" />
+</div>
   <div class="sticky-hdr">
     <div class="ap-tabs" id="apTabs"></div>
     <div class="wind-row">
@@ -364,16 +383,32 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
   }
 
+  const DEFAULT_FAVS = ["BIKF", "BIRK", "BIAR", "BIEG"];
+  function loadFavInputs() {
+    let saved = DEFAULT_FAVS;
+    try {
+      const raw = JSON.parse(localStorage.getItem("iceland_dsp_favs"));
+      if (Array.isArray(raw) && raw.length === 4) saved = raw;
+    } catch (e) {}
+    document.querySelectorAll(".fav-inp").forEach((inp, i) => { inp.value = saved[i] || ""; });
+  }
+  loadFavInputs();
+
   async function loadData() {
     const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
     const dest = document.getElementById("destInp").value.toUpperCase().trim() || "BIRK";
-    const extras = document.getElementById("extraInp").value.toUpperCase().trim();
+    const alt = document.getElementById("altInp").value.toUpperCase().trim();
+    const favs = Array.from(document.querySelectorAll(".fav-inp")).map(i => i.value.toUpperCase().trim());
+    try { localStorage.setItem("iceland_dsp_favs", JSON.stringify(favs)); } catch (e) {}
+
+    const extras = [alt, ...favs].filter(Boolean).join(" ");
     const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
     state.data = await resp.json();
     if (!state.data.timestamp_ms) state.data.timestamp_ms = Date.now();
     if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
     render();
   }
+
   function render() {
     const d = state.data; if (!d) return;
     const tabs = document.getElementById("apTabs"); tabs.innerHTML = "";
@@ -483,7 +518,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v14";
+const CACHE_NAME = "iceland-dispatch-v15";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
