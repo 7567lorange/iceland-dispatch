@@ -265,6 +265,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .route-row input { width:100%; background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 4px; text-align:center; text-transform:uppercase; }
   .fav-row { display:flex; gap:6px; margin-bottom:12px; }
   .fav-row input { flex:1; min-width:0; background:#162032; border:1px dashed var(--border); border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; padding:6px 4px; text-align:center; text-transform:uppercase; }
+  .route-row input.active-ap, .fav-row input.active-ap { border:2px solid var(--sky); background:#0c2d48; color:white; }
   .route-row .btn { height:36px; flex-shrink:0; }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; }
   .ap-tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
@@ -321,7 +322,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   <input class="fav-inp" maxlength="4" />
 </div>
   <div class="sticky-hdr">
-    <div class="ap-tabs" id="apTabs"></div>
     <div class="wind-row">
       <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
       <div class="sticky-zoom" id="stickyZoom">
@@ -393,6 +393,15 @@ MOBILE_HTML = """<!DOCTYPE html>
     document.querySelectorAll(".fav-inp").forEach((inp, i) => { inp.value = saved[i] || ""; });
   }
   loadFavInputs();
+  document.querySelectorAll("#depInp, #destInp, #altInp, .fav-inp").forEach(inp => {
+    inp.addEventListener("focus", () => {
+      const code = inp.value.toUpperCase().trim();
+      if (code.length === 4 && state.data && state.data.airports.includes(code)) {
+        state.selected = code;
+        render();
+      }
+    });
+  });
 
   async function loadData() {
     const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
@@ -408,17 +417,13 @@ MOBILE_HTML = """<!DOCTYPE html>
     if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
     render();
   }
-
   function render() {
     const d = state.data; if (!d) return;
-    const tabs = document.getElementById("apTabs"); tabs.innerHTML = "";
-    d.airports.forEach(ap => {
-      const b = document.createElement("button");
-      b.className = "ap-tab" + (ap === state.selected ? " active" : "");
-      b.textContent = ap;
-      b.onclick = () => { state.selected = ap; render(); };
-      tabs.appendChild(b);
+    document.querySelectorAll("#depInp, #destInp, #altInp, .fav-inp").forEach(inp => {
+      const code = inp.value.toUpperCase().trim();
+      inp.classList.toggle("active-ap", code && code === state.selected);
     });
+
     const t = state.selected, awos = (d.awos_map||{})[t], metar = (d.metar_map||{})[t], rwys = (d.runway_cache||{})[t]||[], snow = (d.snowtam_map||{})[t];
     const base = awos && (awos.default || Object.values(awos.runways||{})[0]);
     const wd = base ? base.wdir : (metar ? metar.wdir : null), ws = base ? base.wspd : (metar ? (metar.wspd||0) : 0), wg = base ? base.wgst : (metar ? metar.wgst : null);
@@ -518,7 +523,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v15";
+const CACHE_NAME = "iceland-dispatch-v16";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
