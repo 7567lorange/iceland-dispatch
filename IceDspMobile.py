@@ -294,9 +294,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
   <div class="topbar"><div class="title">ISAVIA DISPATCH MOBILE</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
-  <div class="disclaimer">
-  <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
-  </div>
   <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
   <div class="route-row">
     <input id="depInp" value="BIKF" maxlength="4" />
@@ -317,6 +314,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div class="rwy-grid" id="rwyGrid"></div>
   <div class="quick-links" id="quickLinks"></div>
   <div id="feedArea"></div>
+  <div class="disclaimer" style="margin-top:14px; margin-bottom:0;">
+  <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
+  </div>
   <script>
   let state = { selected: "BIRK", data: null, countdown: 15, isFetching: false, zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0") };
   function applyZoom() {
@@ -483,7 +483,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v11";
+const CACHE_NAME = "iceland-dispatch-v12";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
