@@ -1,51 +1,16 @@
-import urllib.request
-import urllib.error
-import ssl
-import certifi
+import base64
 import json
 import os
 import re
-import threading
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from datetime import datetime, timezone
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-class UmferdinProxyHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        target = "https://flugplan.is" + (self.path if self.path.startswith("/") else "/" + self.path)
-        req = urllib.request.Request(target, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"})
-        context = ssl.create_default_context(cafile=certifi.where())
-        try:
-            with urllib.request.urlopen(req, timeout=12, context=context) as resp:
-                data = resp.read()
-                ctype = resp.headers.get("Content-Type", "text/html; charset=utf-8")
-                if "text/html" in ctype:
-                    html = data.decode("utf-8", errors="ignore")
-                    base_url = "http://127.0" + ".0.1:18923/"
-                    html = html.replace("<head>", f'<head><base href="{base_url}">', 1)
-                    data = html.encode("utf-8")               
-                self.send_response(200)
-                self.send_header("Content-Type", ctype)
-                self.end_headers()
-                self.wfile.write(data)
-        except Exception as e:
-            self.send_response(502)
-            self.end_headers()
-            self.wfile.write(str(e).encode("utf-8"))
-
-    def log_message(self, format, *args):
-        pass
-
-def start_umferdin_proxy():
-    server = ThreadingHTTPServer(("127.0.0.1", 18923), UmferdinProxyHandler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-
-
-DEFAULT_DEP = "BIKF"
-DEFAULT_DEST = "BIRK"
-DEFAULT_EXTRAS = ["BIAR", "BIEG"]
-CACHE_FILE = os.path.expanduser("~/.iceland_briefing_cache.json")
+import certifi
 
 FALLBACK_RUNWAYS = {
     "BIKF": [["RWY 01", 360], ["RWY 19", 180], ["RWY 10", 90], ["RWY 28", 270]],
@@ -54,12 +19,7 @@ FALLBACK_RUNWAYS = {
     "BIEG": [["RWY 03", 21], ["RWY 21", 201]],
 }
 
-FALLBACK_COORDS = {
-    "BIKF": [63.9850, -22.6056],
-    "BIRK": [64.1300, -21.9406],
-    "BIAR": [65.6600, -18.0728],
-    "BIEG": [65.2833, -14.4014],
-}
+runway_cache = dict(FALLBACK_RUNWAYS)
 
 
 def fetch_json(endpoint, params=None):
@@ -85,7 +45,7 @@ def fetch_json(endpoint, params=None):
 
 def fetch_isavia_snowtams():
     """Fetches and parses live SNOWTAM runway condition codes from Isavia ANS."""
-    url = "https://avians.is" + "/en/c-preflight-information/snowtam"
+    url = "https://" + "avians.is/en/c-preflight-information/snowtam"
     req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
     context = ssl.create_default_context(cafile=certifi.where())
     snowtam_map = {}
@@ -151,6 +111,7 @@ def fetch_isavia_snowtams():
         pass
     return snowtam_map
 
+
 def fetch_isavia_awos(airports):
     """Fetches live 2-min AWOS wind & surface temps from Isavia (iws.isavia.is) in parallel."""
     awos_map = {}
@@ -158,7 +119,7 @@ def fetch_isavia_awos(airports):
     bi_airports = [a for a in airports if a.startswith("BI")]
 
     def fetch_one(icao):
-        url = "https://iws." + "isavia.is/weather/" + icao
+        url = "https://iws.isavia.is/weather/" + icao
         req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
         try:
             with urllib.request.urlopen(req, timeout=6, context=context) as resp:
@@ -170,6 +131,7 @@ def fetch_isavia_awos(airports):
             def extract_sensor(z):
                 if not isinstance(z, dict):
                     return None
+
                 def val(k):
                     obj = z.get(k)
                     return obj.get("value") if isinstance(obj, dict) else None
@@ -225,6 +187,7 @@ def fetch_isavia_awos(airports):
                     awos_map[icao] = res
     return awos_map
 
+
 def parse_runways_from_airport_data(airport_obj):
     runways = []
     for rwy in airport_obj.get("runways", ()):
@@ -239,38 +202,6 @@ def parse_runways_from_airport_data(airport_obj):
     return runways
 
 
-def sigmet_intersects_route(sigmet_obj, dep_coord, dest_coord, pad_deg=3.5):
-    if not dep_coord or not dest_coord:
-        return True
-    lat1, lon1 = dep_coord
-    lat2, lon2 = dest_coord
-    min_lat, max_lat = min(lat1, lat2) - pad_deg, max(lat1, lat2) + pad_deg
-    min_lon, max_lon = min(lon1, lon2) - pad_deg, max(lon1, lon2) + pad_deg
-
-    coords = sigmet_obj.get("coords") or []
-    poly_lats, poly_lons = [], []
-    for pt in coords:
-        if isinstance(pt, dict) and "lat" in pt and "lon" in pt:
-            try:
-                poly_lats.append(float(pt["lat"]))
-                poly_lons.append(float(pt["lon"]))
-            except (TypeError, ValueError):
-                continue
-
-    if not poly_lats or not poly_lons:
-        return False
-    if max(poly_lats) < min_lat or min(poly_lats) > max_lat:
-        return False
-    if max(poly_lons) < min_lon or min(poly_lons) > max_lon:
-        return False
-    return True
-
-
-
-import urllib.parse, socket
-runway_cache = dict(FALLBACK_RUNWAYS)
-coord_cache = dict(FALLBACK_COORDS)
-
 def build_briefing(dep, dest, extras):
     ordered = []
     for code in [dep, dest] + extras:
@@ -278,8 +209,8 @@ def build_briefing(dep, dest, extras):
         if len(c) == 4 and c.isalnum() and c not in ordered:
             ordered.append(c)
     ids_str = ",".join(ordered)
-    missing = [a for a in ordered if a not in runway_cache or a not in coord_cache]
-    with ThreadPoolExecutor(max_workers=7) as pool:
+    missing = [a for a in ordered if a not in runway_cache]
+    with ThreadPoolExecutor(max_workers=5) as pool:
         f_metar = pool.submit(fetch_json, "metar", {"ids": ids_str})
         f_taf = pool.submit(fetch_json, "taf", {"ids": ids_str})
         f_snow = pool.submit(fetch_isavia_snowtams)
@@ -289,18 +220,23 @@ def build_briefing(dep, dest, extras):
         if f_ap:
             for ap in f_ap.result():
                 icao = ap.get("icaoId")
-                if not icao: continue
-                if ap.get("lat") is not None and ap.get("lon") is not None:
-                    coord_cache[icao] = [float(ap["lat"]), float(ap["lon"])]
+                if not icao:
+                    continue
                 parsed = parse_runways_from_airport_data(ap)
-                if parsed: runway_cache[icao] = parsed
+                if parsed:
+                    runway_cache[icao] = parsed
     return {
         "timestamp": datetime.now(timezone.utc).strftime("%d %b %H:%MZ"),
-        "dep": dep, "dest": dest, "airports": ordered,
+        "dep": dep,
+        "dest": dest,
+        "airports": ordered,
         "metar_map": {m["icaoId"]: m for m in metars if m.get("icaoId")},
         "taf_map": {t["icaoId"]: t for t in tafs if t.get("icaoId")},
-        "snowtam_map": snowtam_map, "awos_map": awos_map, "runway_cache": runway_cache,
+        "snowtam_map": snowtam_map,
+        "awos_map": awos_map,
+        "runway_cache": runway_cache,
     }
+
 
 MOBILE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8" />
@@ -434,25 +370,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     });
   }
 
-  try {
-    const saved = localStorage.getItem("iceland_dsp_cache");
-    if (saved) { state.data = JSON.parse(saved); render(); }
-  } catch (e) {}
-
-  async function safeLoadData() {
-    const st = document.getElementById("status");
-    if (st) st.textContent = "Refreshing live AWOS...";
-    try {
-      await loadData();
-      if (state.data) {
-        try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
-        document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in 15s`;
-      }
-    } catch (err) {
-      if (st) st.textContent = "Waking server (takes ~15s)...";
-    }
-  }
-
   safeLoadData();
 
   function resumeApp() {
@@ -472,8 +389,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       state.countdown = 15;
       safeLoadData();
     } else if (state.data) {
-      document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`;
-    }
+      document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`;    }
   }, 1000);
 
   if ("serviceWorker" in navigator) {
@@ -516,8 +432,7 @@ self.addEventListener("fetch", e => {
 });
 """
 
-import base64
-ICON_PNG = base64.b64decode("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")
+ICON_PNG = base64.b64decode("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")
 
 MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
