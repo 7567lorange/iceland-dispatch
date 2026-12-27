@@ -467,7 +467,10 @@ MANIFEST_JSON = json.dumps({
     "launch_handler": {"client_mode": "navigate-existing"},
     "background_color": "#0f172a",
     "theme_color": "#0f172a",
-    "icons": [{"src": "/icon.png", "sizes": "any", "type": "image/png", "purpose": "any maskable"}]
+    "icons": [
+        {"src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any"},
+        {"src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "maskable"}
+    ]
 })
 
 class MobileHandler(BaseHTTPRequestHandler):
