@@ -272,6 +272,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-temp { margin-top:3px; font-size:12px; color:#cbd5e1; }
   .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:13px; }
   .rwy-desc { font-size:11px; color:var(--muted); margin-top:2px; }
+  .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+  .wind-dial { position:relative; width:44px; height:44px; flex-shrink:0; border:1px solid var(--border); border-radius:50%; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; }
+  .wind-dial .n-lbl { position:absolute; top:-6px; left:50%; transform:translateX(-50%); background:var(--panel); padding:0 3px; font-size:9px; font-weight:800; color:var(--muted); line-height:1; }
   .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
   .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:14px; }
   .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:12.5px; line-height:1.45; }
@@ -357,8 +360,10 @@ MOBILE_HTML = """<!DOCTYPE html>
       let tempTxt = rs && rs.tempAir != null ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface<=0?"var(--sky)":"#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "") : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
       const cond = snow && snow.runways ? snow.runways[rwyName] : null;
       const condHtml = cond ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>` : (t.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
+      const arrowDeg = typeof rd === "number" ? (rd + 180) % 360 : 0;
+      const dialHtml = `<div class="wind-dial"><span class="n-lbl">N</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" transform="rotate(${hdg} 18 18)" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${xwCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${xwCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
       const card = document.createElement("div"); card.className = "rwy-card";
-      card.innerHTML = `<div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}`;
+      card.innerHTML = `<div class="rwy-top"><div><div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}`;
       grid.appendChild(card);
     });
     const feed = document.getElementById("feedArea"); feed.innerHTML = "";
@@ -418,7 +423,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v2";
+const CACHE_NAME = "iceland-dispatch-v3";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
