@@ -261,14 +261,17 @@ MOBILE_HTML = """<!DOCTYPE html>
   .status.stale { color:var(--red); font-weight:700; }
   .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
   .field-lbl { font-size:10px; font-weight:800; color:var(--muted); font-family:"SF Mono",Menlo,monospace; padding-left:2px; letter-spacing:0.5px; }
-  .route-row { display:flex; gap:6px; margin-bottom:8px; align-items:flex-end; }
-  .route-row input { width:100%; background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 4px; text-align:center; text-transform:uppercase; }
-  .fav-row { display:flex; gap:6px; margin-bottom:12px; }
-  .fav-row input { flex:1; min-width:0; background:#162032; border:1px dashed var(--border); border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; padding:6px 4px; text-align:center; text-transform:uppercase; }
-  .fav-edit-btn { background:var(--panel); border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:13px; padding:0 10px; font-weight:700; flex-shrink:0; }
-  .fav-edit-btn.editing { background:#0284c7; border-color:var(--sky); color:white; }
-  .route-row input.active-ap, .fav-row input.active-ap { border:2px solid var(--sky); background:#0c2d48; color:white; }
-  .route-row .btn { height:36px; flex-shrink:0; }
+  .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
+  .field-lbl { font-size:10px; font-weight:800; color:var(--muted); font-family:"SF Mono",Menlo,monospace; padding-left:2px; letter-spacing:0.5px; }
+  .route-row { display:flex; gap:6px; margin-bottom:6px; align-items:flex-end; }
+  .route-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:8px 2px; text-align:center; text-transform:uppercase; }
+  .route-row .btn { height:35px; width:46px; padding:0; flex-shrink:0; }
+  .fav-row { display:flex; gap:6px; margin-bottom:12px; padding-right:52px; }
+  .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:8px 2px; text-align:center; cursor:pointer; }
+  .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
+  .fav-btn:disabled { opacity:0.35; cursor:default; }
+  .rwy-card { position:relative; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
+  .rwy-icao { position:absolute; bottom:8px; right:10px; font-size:0.72em; font-weight:800; color:var(--muted); opacity:0.65; letter-spacing:0.5px; }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; }
   .ap-tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
   .ap-tab { background:var(--panel); border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:8px 14px; font-weight:800; font-size:14px; flex-shrink:0; }
@@ -281,7 +284,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .sticky-zoom.show { display:flex; }
   .sticky-zoom .btn { padding:6px 10px; font-size:13px; }
   .rwy-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(11.5em, 1fr)); gap:8px; margin-bottom:16px; }
-  .rwy-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
+  .rwy-card { position:relative; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
   .rwy-name { font-weight:800; font-size:1em; color:#f8fafc; }
   .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:0.87em; }
   .rwy-xw { font-weight:700; margin-top:2px; font-size:0.87em; }
@@ -305,28 +308,31 @@ MOBILE_HTML = """<!DOCTYPE html>
     <div class="status" id="status">Loading...</div>
     <div style="display:flex;gap:6px;flex-shrink:0;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button></div>
   </div>
-<div class="route-row">
-  <div class="field-grp">
-    <label class="field-lbl" for="depInp">DEP</label>
-    <input id="depInp" value="BIKF" maxlength="4" />
+  <div class="route-row">
+    <div class="field-grp">
+      <label class="field-lbl" for="depInp">DEP</label>
+      <input id="depInp" value="BIKF" maxlength="4" />
+    </div>
+    <div class="field-grp">
+      <label class="field-lbl" for="destInp">DEST</label>
+      <input id="destInp" value="BIRK" maxlength="4" />
+    </div>
+    <div class="field-grp">
+      <label class="field-lbl" for="altInp">ALT</label>
+      <input id="altInp" value="BIAR" placeholder="----" maxlength="4" />
+    </div>
+    <div class="field-grp">
+      <label class="field-lbl" for="alt2Inp">ALT 2</label>
+      <input id="alt2Inp" value="BIEG" placeholder="----" maxlength="4" />
+    </div>
+    <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
-  <div class="field-grp">
-    <label class="field-lbl" for="destInp">DEST</label>
-    <input id="destInp" value="BIRK" maxlength="4" />
+  <div class="fav-row">
+    <button class="fav-btn" id="qBtn0" onclick="selectSlot(0)">BIKF</button>
+    <button class="fav-btn" id="qBtn1" onclick="selectSlot(1)">BIRK</button>
+    <button class="fav-btn" id="qBtn2" onclick="selectSlot(2)">BIAR</button>
+    <button class="fav-btn" id="qBtn3" onclick="selectSlot(3)">BIEG</button>
   </div>
-  <div class="field-grp">
-    <label class="field-lbl" for="altInp">ALT</label>
-    <input id="altInp" value="" placeholder="----" maxlength="4" />
-  </div>
-  <button class="btn" onclick="safeLoadData()">Go</button>
-</div>
-<div class="fav-row" title="4 Quick-Access Airports">
-  <input class="fav-inp" maxlength="4" readonly />
-  <input class="fav-inp" maxlength="4" readonly />
-  <input class="fav-inp" maxlength="4" readonly />
-  <input class="fav-inp" maxlength="4" readonly />
-  <button class="fav-edit-btn" id="favEditBtn" onclick="toggleFavEdit()" title="Edit 4 Quick Airports">✎</button>
-</div>
   <div class="sticky-hdr">
     <div class="wind-row">
       <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
@@ -389,75 +395,58 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
   }
 
-  const DEFAULT_FAVS = ["BIKF", "BIRK", "BIAR", "BIEG"];
-  function loadFavInputs() {
-    let saved = DEFAULT_FAVS;
-    try {
-      const raw = JSON.parse(localStorage.getItem("iceland_dsp_favs"));
-      if (Array.isArray(raw) && raw.length === 4) saved = raw;
-    } catch (e) {}
-    document.querySelectorAll(".fav-inp").forEach((inp, i) => { inp.value = saved[i] || ""; });
+  let lastInputs = ["BIKF", "BIRK", "BIAR", "BIEG"];
+
+  function getSlotCodes() {
+    return [
+      document.getElementById("depInp").value.toUpperCase().trim(),
+      document.getElementById("destInp").value.toUpperCase().trim(),
+      document.getElementById("altInp").value.toUpperCase().trim(),
+      document.getElementById("alt2Inp").value.toUpperCase().trim(),
+    ];
   }
-  loadFavInputs();
-  let editingFavs = false;
-  function toggleFavEdit() {
-    editingFavs = !editingFavs;
-    const btn = document.getElementById("favEditBtn");
-    btn.classList.toggle("editing", editingFavs);
-    btn.textContent = editingFavs ? "✓" : "✎";
-    document.querySelectorAll(".fav-inp").forEach(inp => {
-      inp.readOnly = !editingFavs;
-      inp.style.borderStyle = editingFavs ? "solid" : "dashed";
-    });
-    if (editingFavs) {
-      document.querySelector(".fav-inp").focus();
-    } else {
-      safeLoadData();
+
+  function selectSlot(idx) {
+    const code = getSlotCodes()[idx];
+    if (code && code.length === 4 && state.data && state.data.airports.includes(code)) {
+      state.selected = code;
+      render();
     }
   }
 
-  document.querySelectorAll(".fav-inp").forEach(inp => {
-    inp.addEventListener("click", () => {
-      if (editingFavs) return;
-      const code = inp.value.toUpperCase().trim();
-      if (code.length === 4 && state.data && state.data.airports.includes(code)) {
-        state.selected = code;
-        render();
-      }
-    });
-  });
-
-  document.querySelectorAll("#depInp, #destInp, #altInp").forEach(inp => {
-    inp.addEventListener("focus", () => {
-      const code = inp.value.toUpperCase().trim();
-      if (code.length === 4 && state.data && state.data.airports.includes(code)) {
-        state.selected = code;
-        render();
-      }
-    });
-  });
-
-
   async function loadData() {
-    const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
-    const dest = document.getElementById("destInp").value.toUpperCase().trim() || "BIRK";
-    const alt = document.getElementById("altInp").value.toUpperCase().trim();
-    const favs = Array.from(document.querySelectorAll(".fav-inp")).map(i => i.value.toUpperCase().trim());
-    try { localStorage.setItem("iceland_dsp_favs", JSON.stringify(favs)); } catch (e) {}
+    const slots = getSlotCodes();
+    const dep = slots[0] || "BIKF";
+    const dest = slots[1] || "BIRK";
+    const extras = [slots[2], slots[3]].filter(c => c.length === 4).join(" ");
 
-    const extras = [alt, ...favs].filter(Boolean).join(" ");
+    // Auto-select whichever box the user just edited
+    for (let i = 0; i < 4; i++) {
+      if (slots[i].length === 4 && slots[i] !== lastInputs[i]) {
+        state.selected = slots[i];
+        break;
+      }
+    }
+    lastInputs = [...slots];
+
     const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
     state.data = await resp.json();
     if (!state.data.timestamp_ms) state.data.timestamp_ms = Date.now();
     if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
     render();
   }
+
   function render() {
     const d = state.data; if (!d) return;
-    document.querySelectorAll("#depInp, #destInp, #altInp, .fav-inp").forEach(inp => {
-      const code = inp.value.toUpperCase().trim();
-      inp.classList.toggle("active-ap", code && code === state.selected);
+    const slots = getSlotCodes();
+    slots.forEach((code, i) => {
+      const b = document.getElementById("qBtn" + i);
+      if (!b) return;
+      b.textContent = code || "----";
+      b.disabled = code.length !== 4;
+      b.classList.toggle("active-ap", code.length === 4 && code === state.selected);
     });
+
 
     const t = state.selected, awos = (d.awos_map||{})[t], metar = (d.metar_map||{})[t], rwys = (d.runway_cache||{})[t]||[], snow = (d.snowtam_map||{})[t];
     const base = awos && (awos.default || Object.values(awos.runways||{})[0]);
@@ -479,7 +468,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
       const dialHtml = `<div class="wind-dial"><span class="n-lbl">RWY</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
       const card = document.createElement("div"); card.className = "rwy-card";
-      card.innerHTML = `<div class="rwy-top"><div><div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}`;
+      card.innerHTML = `<div class="rwy-top"><div><div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-icao">${t}</div>`;
       grid.appendChild(card);
     });
     const feed = document.getElementById("feedArea"); feed.innerHTML = "";
@@ -559,7 +548,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v18";
+const CACHE_NAME = "iceland-dispatch-v19";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
