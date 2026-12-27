@@ -251,12 +251,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:12px 12px 28px; font-size:15px; }
-  .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
-  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:16px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px; }
+  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:15px; flex-shrink:0; }
+  .status { font-size:11px; color:var(--green); font-family:"SF Mono",Menlo,monospace; line-height:1.25; text-align:center; }
   .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
   .disclaimer strong { color:#fde047; }
   .disclaimer a { color:var(--sky); text-decoration:underline; }
-  .status { font-size:12px; color:var(--green); margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; line-height:1.35; }
   .status.aging { color:var(--amber); }
   .status.stale { color:var(--red); font-weight:700; }
   .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
@@ -300,8 +300,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
-  <div class="topbar"><div class="title">AS_ICE DISPATCH</div><div style="display:flex;gap:6px;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button><button class="btn" onclick="safeLoadData()">Refresh</button></div></div>
-  <div class="status" id="status">Loading live AWOS &amp; SNOWTAMs...</div>
+  <div class="topbar">
+    <div class="title">AS_ICE</div>
+    <div class="status" id="status">Loading...</div>
+    <div style="display:flex;gap:6px;flex-shrink:0;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button></div>
+  </div>
 <div class="route-row">
   <div class="field-grp">
     <label class="field-lbl" for="depInp">DEP</label>
@@ -367,7 +370,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function updateStatusBar() {
-    if (state.isFetching || !state.data) return;
+    if (!state.data) return;
     const st = document.getElementById("status");
     if (!st) return;
 
@@ -376,13 +379,13 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     st.classList.remove("aging", "stale");
     if (ageMins < 10) {
-      st.textContent = `🟢 Updated ${state.data.timestamp} (${ageMins}m ago) | Next refresh in ${state.countdown}s`;
+      st.innerHTML = `🟢 Updated<br>${state.data.timestamp}`;
     } else if (ageMins < 30) {
       st.classList.add("aging");
-      st.textContent = `🟡 Updated ${state.data.timestamp} ⚠️ (${ageMins}m old) | Next refresh in ${state.countdown}s`;
+      st.innerHTML = `🟡 ${ageMins}m old<br>${state.data.timestamp}`;
     } else {
       st.classList.add("stale");
-      st.textContent = `🔴 Updated ${state.data.timestamp} 🚨 STALE DATA (${ageMins}m old) — Verify via Flugplan.is`;
+      st.innerHTML = `🔴 STALE (${ageMins}m)<br>${state.data.timestamp}`;
     }
   }
 
@@ -497,9 +500,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   async function safeLoadData() {
     const st = document.getElementById("status");
     state.isFetching = true;
-    if (st) {
+    if (st && !state.data) {
       st.classList.remove("aging", "stale");
-      st.textContent = "Refreshing live AWOS...";
+      st.innerHTML = "Loading<br>AWOS...";
     }
     try {
       await loadData();
@@ -513,10 +516,11 @@ MOBILE_HTML = """<!DOCTYPE html>
       if (state.data) {
         updateStatusBar();
       } else if (st) {
-        st.textContent = "Waking server (takes ~15s)...";
+        st.innerHTML = "Waking server<br>(~15s)...";
       }
     }
   }
+
 
   safeLoadData();
 
@@ -555,7 +559,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v17";
+const CACHE_NAME = "iceland-dispatch-v18";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
