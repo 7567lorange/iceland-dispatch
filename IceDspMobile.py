@@ -370,6 +370,25 @@ MOBILE_HTML = """<!DOCTYPE html>
     });
   }
 
+  try {
+    const saved = localStorage.getItem("iceland_dsp_cache");
+    if (saved) { state.data = JSON.parse(saved); render(); }
+  } catch (e) {}
+
+  async function safeLoadData() {
+    const st = document.getElementById("status");
+    if (st) st.textContent = "Refreshing live AWOS...";
+    try {
+      await loadData();
+      if (state.data) {
+        try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
+        document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in 15s`;
+      }
+    } catch (err) {
+      if (st) st.textContent = "Waking server (takes ~15s)...";
+    }
+  }
+
   safeLoadData();
 
   function resumeApp() {
@@ -399,7 +418,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v1";
+const CACHE_NAME = "iceland-dispatch-v2";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
