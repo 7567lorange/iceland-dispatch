@@ -265,6 +265,8 @@ MOBILE_HTML = """<!DOCTYPE html>
   .route-row input { width:100%; background:var(--panel); border:1px solid var(--border); border-radius:8px; color:white; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:15px; padding:8px 4px; text-align:center; text-transform:uppercase; }
   .fav-row { display:flex; gap:6px; margin-bottom:12px; }
   .fav-row input { flex:1; min-width:0; background:#162032; border:1px dashed var(--border); border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; padding:6px 4px; text-align:center; text-transform:uppercase; }
+  .fav-edit-btn { background:var(--panel); border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:13px; padding:0 10px; font-weight:700; flex-shrink:0; }
+  .fav-edit-btn.editing { background:#0284c7; border-color:var(--sky); color:white; }
   .route-row input.active-ap, .fav-row input.active-ap { border:2px solid var(--sky); background:#0c2d48; color:white; }
   .route-row .btn { height:36px; flex-shrink:0; }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; }
@@ -315,11 +317,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   </div>
   <button class="btn" onclick="safeLoadData()">Go</button>
 </div>
-<div class="fav-row" title="4 Quick-Access Airports (Saved Automatically)">
-  <input class="fav-inp" maxlength="4" />
-  <input class="fav-inp" maxlength="4" />
-  <input class="fav-inp" maxlength="4" />
-  <input class="fav-inp" maxlength="4" />
+<div class="fav-row" title="4 Quick-Access Airports">
+  <input class="fav-inp" maxlength="4" readonly />
+  <input class="fav-inp" maxlength="4" readonly />
+  <input class="fav-inp" maxlength="4" readonly />
+  <input class="fav-inp" maxlength="4" readonly />
+  <button class="fav-edit-btn" id="favEditBtn" onclick="toggleFavEdit()" title="Edit 4 Quick Airports">✎</button>
 </div>
   <div class="sticky-hdr">
     <div class="wind-row">
@@ -393,7 +396,35 @@ MOBILE_HTML = """<!DOCTYPE html>
     document.querySelectorAll(".fav-inp").forEach((inp, i) => { inp.value = saved[i] || ""; });
   }
   loadFavInputs();
-  document.querySelectorAll("#depInp, #destInp, #altInp, .fav-inp").forEach(inp => {
+  let editingFavs = false;
+  function toggleFavEdit() {
+    editingFavs = !editingFavs;
+    const btn = document.getElementById("favEditBtn");
+    btn.classList.toggle("editing", editingFavs);
+    btn.textContent = editingFavs ? "✓" : "✎";
+    document.querySelectorAll(".fav-inp").forEach(inp => {
+      inp.readOnly = !editingFavs;
+      inp.style.borderStyle = editingFavs ? "solid" : "dashed";
+    });
+    if (editingFavs) {
+      document.querySelector(".fav-inp").focus();
+    } else {
+      safeLoadData();
+    }
+  }
+
+  document.querySelectorAll(".fav-inp").forEach(inp => {
+    inp.addEventListener("click", () => {
+      if (editingFavs) return;
+      const code = inp.value.toUpperCase().trim();
+      if (code.length === 4 && state.data && state.data.airports.includes(code)) {
+        state.selected = code;
+        render();
+      }
+    });
+  });
+
+  document.querySelectorAll("#depInp, #destInp, #altInp").forEach(inp => {
     inp.addEventListener("focus", () => {
       const code = inp.value.toUpperCase().trim();
       if (code.length === 4 && state.data && state.data.airports.includes(code)) {
@@ -402,6 +433,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       }
     });
   });
+
 
   async function loadData() {
     const dep = document.getElementById("depInp").value.toUpperCase().trim() || "BIKF";
@@ -523,7 +555,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v16";
+const CACHE_NAME = "iceland-dispatch-v17";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
