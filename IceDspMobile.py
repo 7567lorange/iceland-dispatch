@@ -628,7 +628,7 @@ MANIFEST_JSON = json.dumps({
     "short_name": "Iceland Dispatch",
     "start_url": "/",
     "scope": "/",
-    "display": "minimal-ui",
+    "display": "standalone",
     "launch_handler": {"client_mode": "navigate-existing"},
     "background_color": "#0f172a",
     "theme_color": "#0f172a",
