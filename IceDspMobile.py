@@ -1,4 +1,3 @@
-import base64
 import json
 import os
 import re
@@ -442,7 +441,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v7";
+const CACHE_NAME = "iceland-dispatch-v8";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -475,7 +474,40 @@ self.addEventListener("fetch", e => {
 });
 """
 
-ICON_PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAAGXUlEQVR42u3dsXEUQRiE0T8DTHK4CEieoDCoQpYwCABKaHdn5ntGu9Jpp/vd3p0Q8+Xr611EmhkXQQQAIgIAEQGAiABARAAgIgAQEQCICABEBAAiAgARAYCIAEBEACAiABARAIgIAEQEACICABEBgIgAQEQAIBfm2/dff43rBAABgABAACAAkCOG/dlx3QEggaGDAQBi8EAAgBg8EAAgRg8DAIjRwwAAYvQwAIAYPQwAIEt/Ln/n1wEBAAx/sSGs8PVBAADDf6jwK34/EADA8G8q9g7fHwQAyA2/+I+BQACA9PD9a8BzrisAjH+Lgp7w+CAAgO1K6e8BtK87AKLj9wdBnAEADB8AzgQAhfH7k2DOBwCGDwDnBYDC+E/8OZ0dAIz/0AKVfy4IAEBpnKkzBcBLSZyv860CoBzO2TlHAVAK5+28owAoAgicfRQABRAdCALgFlD0IQqAgxbdiALggEVHogA4WNEVABi/6EsNAOP/kx8/3z49EDivN+MQAQCAbn/G4QEAAN0ejUMDAAC6fRqHBQAAdHs1DgkAAOj2KwFA8aMtAOjY0QAYPwB0LQqA8QNA56IAGD8AdA8AAACA7tUAMH4A6GAUAOMHgC4CwPgBoI81ADz7A0AnowAYPwD0EwDGDwD9rAFg/ACAQBQAt/4A8FIAAMYPAHcBNQA8+wPAXQAAjB8A7gJqABg/ACAAAAAAAAA1AIwfABAAAAAAAIAaAMYPAAgAAAAAAEANAOMHAAQAAAAAAKAGgPEDAAIAAAAAAAAA4wdAD4EsAJ79AQCAZ3sOAAAAAABujQAAgGLXh4oAAEC370NEAACg23kAAAAAAHA7BAAAFHs/JAQAALrdBwAAAAAAt/8AAECx/+PZHwAA6G4AAAAAAAAAAAAAAMDrfwAAILWD8ewPAAB07wIAAAAAAAAAAAAAALz+BwAAUnsYz/4AAED3LgAAAAAAAAAAAAAAAAAAAAAAAAAAAADgiHc8rxiCtHLyJwFTkU6RZcU7HgDcfPuv2LLSSx0APPT6X9Flhfc4APDwG4CKL+U3AscnACAwfAD4CBAEhg8AAIDA8AEAABAYPgAAAALDB8Blv+X0vwGB7PJx3qp9BwAIDB8ALggIDB8ALggIDB8AAACB4QMAACAwfAAAAASGDwAAgMDwAQAAEBg+APw9QH8TUPwmIAAAIAAAAAAEAAAAgAAAAAAQAAAAAAIAAABAAAAAAAgAAAAAAQAEACCZ/xvQXQAAZM1NAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPgkAAAAOHwPUxMPAADw7A8AAAAAAAAAAAAA8O59AAAAoLmDqcoHAADUn/0BAAAAAAAAAAAAALwPAAAA5Po/dQEBAIBy9wEAAAAAwMsAAACg2PshIQAA0O08AAAAAAC4HQIAAIp9HyICAADdrg8VAQCAbs8BAAAAAMCtEQAAUOz40BEAAOj2GwAAAAAAXCQAAKDYawAAAAAAcLEAAIBinwFw0EB3DwDCAEDA+I0fALmXAcb/5vYfABAwfuMHQPjNQOMHAAAgYPzGD4B/uZAQMH6dPRSA+u8FGL9nfwCE7wJORaA8fgC4C0gj4Lf+XgCAQBMB438BwEuBJgL18QPAhc4iYPzrd3LcakHA+Lt9HOJCwPi7XRwXXqTbwXEAIt3uAUAEAA5CpNi5cSAi3a6NgxHpdiwBAAREvw4EAAKiV3EAICD6FAcAAqJHcQAgIPoTBwACojdxACAg+gIACIiuVAFwsKIjcQAcsOhGHICPHDQI9KHUh3HwENCBbgdGASDg7LtnP4qgDM67e96jFErhnLvnPMqhHM63e76jJIriTLtnOkrTKk355zJ8AOQLVP2ZjB8AlxVppzLVfhbjB4BiHQaA4QNg6ZKtXLTTH7vxA0DpDgPA8AGwdQFXKuFpj9X4AbBVIZ8u5QmPz/ABsH1Bnyrpzo/L+AFwJAR3lna3x2L4AEhBcHWRd/j+hg8AEFxU8BW/n+EDAAQ3FX+Fr2/4AADBQ8O48+sYPgBA8MBQToseAQAGRi8AgIHRCwBgYPQCABgYvQAACAYvAACCwQsAwGDoAgA5/28CCgAEAAIAAYAAQEQAICIAEBEAiAgARAQAIgIAEQGACABcCBEAiAgARAQAIgIAEQGAiABARAAgIgAQEQCICABEBAAiAgAR2SC/AZSVi/+FF7bVAAAAAElFTkSuQmCC")
+import struct
+import zlib
+
+def make_icon_png(size=512):
+    rows = []
+    cx = cy = size / 2.0
+    r_outer = size * 0.42
+    r_inner = size * 0.39
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            dx, dy = x - cx, y - cy
+            dist = (dx * dx + dy * dy) ** 0.5
+            # Background: #0f172a (15, 23, 42)
+            r, g, b = 15, 23, 42
+            # Sky-blue compass ring: #38bdf8 (56, 189, 248)
+            if r_inner <= dist <= r_outer:
+                r, g, b = 56, 189, 248
+            # White airplane silhouette in center
+            nx, ny = dx / size, dy / size
+            in_fuselage = abs(nx) <= 0.032 and -0.26 <= ny <= 0.25
+            in_wings = abs(nx) <= 0.26 and (-0.04 + abs(nx) * 0.28) <= ny <= (0.04 + abs(nx) * 0.18)
+            in_tail = abs(nx) <= 0.10 and (0.17 + abs(nx) * 0.35) <= ny <= (0.23 + abs(nx) * 0.25)
+            if in_fuselage or in_wings or in_tail:
+                r, g, b = 248, 250, 252
+            row.extend((r, g, b, 255))
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+ICON_PNG = make_icon_png(512)
 
 MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
@@ -487,8 +519,8 @@ MANIFEST_JSON = json.dumps({
     "background_color": "#0f172a",
     "theme_color": "#0f172a",
     "icons": [
-        {"src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any"},
-        {"src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "maskable"}
+        {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
     ]
 })
 
