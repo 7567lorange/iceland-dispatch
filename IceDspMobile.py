@@ -263,6 +263,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   .ap-tab.active { background:#0284c7; border-color:var(--sky); color:white; }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; }
+  .wind-row { display:flex; align-items:center; gap:6px; }
+  .wind-row .wind-banner { flex:1; min-width:0; }
+  .sticky-zoom { display:none; gap:4px; flex-shrink:0; }
+  .sticky-zoom.show { display:flex; }
+  .sticky-zoom .btn { padding:6px 10px; font-size:13px; }
   .rwy-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(11.5em, 1fr)); gap:8px; margin-bottom:16px; }
   .rwy-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
   .rwy-name { font-weight:800; font-size:1em; color:#f8fafc; }
@@ -293,7 +298,13 @@ MOBILE_HTML = """<!DOCTYPE html>
   </div>
   <div class="sticky-hdr">
     <div class="ap-tabs" id="apTabs"></div>
-    <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
+    <div class="wind-row">
+      <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
+      <div class="sticky-zoom" id="stickyZoom">
+        <button class="btn" onclick="changeZoom(-0.1)">A-</button>
+        <button class="btn" onclick="changeZoom(0.1)">A+</button>
+      </div>
+    </div>
   </div>
   <div class="rwy-grid" id="rwyGrid"></div>
   <div class="quick-links" id="quickLinks"></div>
@@ -416,7 +427,14 @@ MOBILE_HTML = """<!DOCTYPE html>
     } else if (state.data) {
       document.getElementById("status").textContent = `Updated ${state.data.timestamp} | Next refresh in ${state.countdown}s`;    }
   }, 1000);
-
+  window.addEventListener("scroll", () => {
+    const grid = document.getElementById("rwyGrid");
+    const sz = document.getElementById("stickyZoom");
+    if (grid && sz) {
+      sz.classList.toggle("show", grid.getBoundingClientRect().bottom < 70);
+    }
+  }, { passive: true });
+  
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
@@ -424,7 +442,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v6";
+const CACHE_NAME = "iceland-dispatch-v7";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
