@@ -367,12 +367,13 @@ MOBILE_HTML = """<!DOCTYPE html>
       let hw = 0, xw = 0;
       if (typeof rd === "number" && eff > 0) { const rad = (rd - hdg) * Math.PI / 180; hw = Math.round(eff * Math.cos(rad)); xw = Math.round(Math.abs(eff * Math.sin(rad))); }
       const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
+      const dialCol = (xw >= 25 || hw <= -10) ? "var(--red)" : ((xw >= 15 || hw <= -7) ? "var(--amber)" : "var(--green)");
       const wLine = (rd==="CALM"||wsp===0) ? "CALM" : `${String(rd).padStart(3,"0")}°/${wsp}${wgs?"G"+wgs:""}kt`;
       let tempTxt = rs && rs.tempAir != null ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface<=0?"var(--sky)":"#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "") : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
       const cond = snow && snow.runways ? snow.runways[rwyName] : null;
       const condHtml = cond ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>` : (t.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
       const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
-      const dialHtml = `<div class="wind-dial"><span class="n-lbl">RWY</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${xwCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${xwCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
+      const dialHtml = `<div class="wind-dial"><span class="n-lbl">RWY</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
       const card = document.createElement("div"); card.className = "rwy-card";
       card.innerHTML = `<div class="rwy-top"><div><div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}`;
       grid.appendChild(card);
@@ -441,7 +442,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v8";
+const CACHE_NAME = "iceland-dispatch-v9";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
