@@ -20,7 +20,27 @@ FALLBACK_RUNWAYS = {
     "BIEG": [["RWY 03", 21], ["RWY 21", 201]],
 }
 
+ICELAND_FREQS = {
+    "BIKF": "TWR 118.3",
+    "BIRK": "TWR 118.1",
+    "BIAR": "TWR 118.2",
+    "BIEG": "AFIS 118.1",
+    "BIIS": "AFIS 118.1",
+    "BIVM": "AFIS 118.1",
+    "BIHN": "AFIS 118.1",
+    "BIBD": "AFIS 118.1",
+    "BIGJ": "AFIS 118.1",
+    "BITH": "AFIS 118.1",
+    "BIHU": "AFIS 118.1",
+    "BIVO": "AFIS 118.1",
+    "BIGR": "AFIS 118.1",
+    "BIKP": "AFIS 118.1",
+    "BISI": "AFIS 118.1",
+    "BIBA": "AFIS 118.1",
+}
+
 runway_cache = dict(FALLBACK_RUNWAYS)
+freq_cache = dict(ICELAND_FREQS)
 
 
 def fetch_json(endpoint, params=None):
@@ -56,14 +76,12 @@ def fetch_isavia_snowtams():
         text = re.sub(r"<[^>]+>", " ", html)
         text = re.sub(r"\s+", " ", text)
 
-        # Match each published SNOWTAM block: SWBIxxxx <ICAO> <TIME> (<BODY>)
         matches = re.finditer(r"(SWBI\d{4}\s+([A-Z]{4})\s+\d{8}\s*\([^)]+\))", text)
         for m in matches:
             full_raw = m.group(1).strip()
             icao = m.group(2).strip()
             runways_parsed = {}
 
-            # Extract each runway report inside the SNOWTAM (supports multiple runways per block)
             rwy_matches = re.finditer(
                 r"\b(?:\d{8}\s+)?(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{8}\s+\d{2}|\d{2}\s+[0-6X]/[0-6X]/[0-6X]|\d{2}\s+RWY|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
                 full_raw,
@@ -85,7 +103,6 @@ def fetch_isavia_snowtams():
                     "desc": clean_desc,
                 }
 
-                # Calculate opposite runway end and reverse the 3-third code string
                 num_part = re.match(r"(\d{2})([LRC]?)", base_rwy)
                 if num_part:
                     r_num = int(num_part.group(1))
@@ -201,6 +218,21 @@ def parse_runways_from_airport_data(airport_obj):
     return runways
 
 
+def parse_freq_from_airport_data(airport_obj):
+    freqs = airport_obj.get("freqs") or []
+    if not isinstance(freqs, list):
+        return ""
+    for pref in ("TWR", "AFIS", "CTAF", "APP"):
+        for f in freqs:
+            if not isinstance(f, dict):
+                continue
+            ftype = str(f.get("type", "")).upper()
+            ffreq = str(f.get("freq", "")).strip()
+            if pref in ftype and ffreq:
+                return f"{pref} {ffreq}"
+    return ""
+
+
 def build_briefing(dep, dest, extras):
     ordered = []
     for code in [dep, dest] + extras:
@@ -208,7 +240,7 @@ def build_briefing(dep, dest, extras):
         if len(c) == 4 and c.isalnum() and c not in ordered:
             ordered.append(c)
     ids_str = ",".join(ordered)
-    missing = [a for a in ordered if a not in runway_cache]
+    missing = [a for a in ordered if a not in runway_cache or a not in freq_cache]
     with ThreadPoolExecutor(max_workers=5) as pool:
         f_metar = pool.submit(fetch_json, "metar", {"ids": ids_str})
         f_taf = pool.submit(fetch_json, "taf", {"ids": ids_str})
@@ -224,6 +256,10 @@ def build_briefing(dep, dest, extras):
                 parsed = parse_runways_from_airport_data(ap)
                 if parsed:
                     runway_cache[icao] = parsed
+                if icao not in freq_cache:
+                    parsed_freq = parse_freq_from_airport_data(ap)
+                    if parsed_freq:
+                        freq_cache[icao] = parsed_freq
     now_utc = datetime.now(timezone.utc)
     return {
         "timestamp": now_utc.strftime("%d %b %H:%MZ"),
@@ -236,6 +272,7 @@ def build_briefing(dep, dest, extras):
         "snowtam_map": snowtam_map,
         "awos_map": awos_map,
         "runway_cache": runway_cache,
+        "freq_cache": freq_cache,
     }
 
 
@@ -269,8 +306,10 @@ MOBILE_HTML = """<!DOCTYPE html>
   .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:8px 2px; text-align:center; cursor:pointer; }
   .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
   .fav-btn:disabled { opacity:0.35; cursor:default; }
-  .rwy-card { position:relative; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
-  .rwy-icao { position:absolute; bottom:8px; right:10px; font-size:0.75em; font-weight:800; color:var(--sky); letter-spacing:0.5px; }
+  .rwy-card { display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
+  .rwy-footer { display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:6px; font-size:0.75em; font-weight:800; }
+  .rwy-freq { color:var(--muted); }
+  .rwy-icao { color:var(--sky); letter-spacing:0.5px; }
   .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; cursor:pointer; }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
@@ -285,9 +324,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:0.87em; }
   .rwy-xw { font-weight:700; margin-top:2px; font-size:0.87em; }
   .rwy-hw { margin-top:2px; font-size:0.8em; }
-  .rwy-temp { margin-top:3px; font-size:0.8em; color:#cbd5e1; }
-  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; padding-right:42px; }
-  .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; padding-right:42px; }
+  .rwy-temp { margin-top:4px; font-size:0.78em; color:#cbd5e1; line-height:1.35; }
+  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; }
+  .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; }
   .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
   .rwy-top > div:first-child { min-width:0; }
   .wind-dial { position:relative; width:42px; height:42px; flex-shrink:0; border:1px solid var(--border); border-radius:50%; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; }
@@ -433,6 +472,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
     render();
   }
+
   function toggleAllSlots() {
     if (!state.data) return;
     const slots = getSlotCodes();
@@ -446,11 +486,12 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
     render();
   }
+
   async function loadData() {
     const slots = getSlotCodes();
-    const dep = slots[0] || "BIKF";
-    const dest = slots[1] || "BIRK";
-    const extras = [slots[2], slots[3]].filter(c => c.length === 4).join(" ");
+    const dep = slots[ 0 ] || "BIKF";
+    const dest = slots[ 1 ] || "BIRK";
+    const extras = [slots[ 2 ], slots[ 3 ]].filter(c => c.length === 4).join(" ");
 
     if (state.selectedSlots.length === 1) {
       for (let i = 0; i < 4; i++) {
@@ -506,19 +547,34 @@ MOBILE_HTML = """<!DOCTYPE html>
     const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
     const dialCol = (xw >= 25 || hw <= -10) ? "var(--red)" : ((xw >= 15 || hw <= -7) ? "var(--amber)" : "var(--green)");
     const wLine = (rd === "CALM" || wsp === 0) ? "CALM" : `${String(rd).padStart(3, "0")}°/${wsp}${wgs ? "G" + wgs : ""}kt`;
-    const tempTxt = rs && rs.tempAir != null
-      ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface <= 0 ? "var(--sky)" : "#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "")
-      : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
+
+    const tVal = (rs && rs.tempAir != null) ? rs.tempAir : (metar && metar.temp != null ? Math.round(metar.temp) : null);
+    const dpVal = (metar && metar.dewp != null) ? Math.round(metar.dewp) : null;
+    const qnhVal = (metar && metar.altim != null) ? Math.round(metar.altim) : null;
+
+    const line1Parts = [ ];
+    if (tVal != null || dpVal != null) {
+      line1Parts.push(`T/DP ${tVal != null ? tVal : "--"}/${dpVal != null ? dpVal : "--"}°`);
+    }
+    if (rs && rs.tempSurface != null) {
+      line1Parts.push(`<span style="color:${rs.tempSurface <= 0 ? "var(--sky)" : "#cbd5e1"}">Sfc ${rs.tempSurface}°</span>`);
+    }
+    const qnhStr = qnhVal != null ? `QNH ${qnhVal}` : "";
+    const tempTxt = line1Parts.length
+      ? `${line1Parts.join(" | ")}${qnhStr ? `<br>${qnhStr}` : ""}`
+      : (qnhStr || "T/DP: N/A");
+
     const condHtml = cond
       ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>`
       : (icao.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
     const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
     const dialHtml = `<div class="wind-dial"><span class="n-lbl">RWY</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
     const badgeHtml = showBestBadge ? `<div class="best-tag">BEST RWY</div>` : "";
+    const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
 
     const card = document.createElement("div");
     card.className = "rwy-card";
-    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-icao">${icao}</div>`;
+    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-icao">${icao}</span></div>`;
     return card;
   }
 
@@ -526,7 +582,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     const d = state.data;
     const awos = (d.awos_map || {})[icao];
     const metar = (d.metar_map || {})[icao];
-    const base = awos && (awos.default || Object.values(awos.runways || {})[0]);
+    const base = awos && (awos.default || Object.values(awos.runways || {})[ 0 ]);
     const wd = base ? base.wdir : (metar ? metar.wdir : null);
     const ws = base ? base.wspd : (metar ? (metar.wspd || 0) : 0);
     const wg = base ? base.wgst : (metar ? metar.wgst : null);
@@ -546,6 +602,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       b.disabled = code.length !== 4;
       b.classList.toggle("active-ap", code.length === 4 && state.selectedSlots.includes(i));
     });
+
     const validIndices = [ 0, 1, 2, 3 ].filter(i => slots[i] && slots[i].length === 4);
     const allBtn = document.getElementById("qBtnAll");
     if (allBtn) {
@@ -662,8 +719,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 </script></body></html>
 """
+
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v21";
+const CACHE_NAME = "iceland-dispatch-v22";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -697,12 +755,12 @@ self.addEventListener("fetch", e => {
 """
 
 def make_icon_png(size=512):
-    rows = []
+    rows = [ ]
     cx = cy = size / 2.0
     r_outer = size * 0.42
     r_inner = size * 0.39
     for y in range(size):
-        row = bytearray([0])
+        row = bytearray([ 0 ])
         for x in range(size):
             dx, dy = x - cx, y - cy
             dist = (dx * dx + dy * dy) ** 0.5
@@ -718,8 +776,10 @@ def make_icon_png(size=512):
             row.extend((r, g, b, 255))
         rows.append(bytes(row))
     raw = b"".join(rows)
+
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
     ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
@@ -736,7 +796,7 @@ MANIFEST_JSON = json.dumps({
     "theme_color": "#0f172a",
     "icons": [
         {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    ]
+    ],
 })
 
 class MobileHandler(BaseHTTPRequestHandler):
@@ -744,25 +804,43 @@ class MobileHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/icon.png":
             body = ICON_PNG
-            self.send_response(200); self.send_header("Content-Type", "image/png"); self.end_headers()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.end_headers()
             self.wfile.write(body)
         elif parsed.path == "/sw.js":
             body = SW_JS.encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.end_headers()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.end_headers()
             self.wfile.write(body)
         elif parsed.path == "/manifest.json":
             body = MANIFEST_JSON.encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type", "application/manifest+json"); self.end_headers()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json")
+            self.end_headers()
             self.wfile.write(body)
         elif parsed.path == "/api/briefing":
             qs = urllib.parse.parse_qs(parsed.query)
-            data = build_briefing(qs.get("dep", ["BIKF"])[0], qs.get("dest", ["BIRK"])[0], [x for x in re.split(r"[\s,]+", qs.get("extras", ["BIAR BIEG"])[0]) if x])
-            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+            data = build_briefing(
+                qs.get("dep", ["BIKF"])[ 0 ],
+                qs.get("dest", ["BIRK"])[ 0 ],
+                [x for x in re.split(r"[\s,]+", qs.get("extras", ["BIAR BIEG"])[ 0 ]) if x],
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
             self.wfile.write(json.dumps(data).encode("utf-8"))
         else:
-            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
             self.wfile.write(MOBILE_HTML.encode("utf-8"))
-    def log_message(self, *args): pass
+
+    def log_message(self, *args):
+        pass
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
