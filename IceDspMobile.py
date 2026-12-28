@@ -2,9 +2,11 @@ import json
 import os
 import re
 import ssl
+import struct
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,18 +63,16 @@ def fetch_isavia_snowtams():
             icao = m.group(2).strip()
             runways_parsed = {}
 
-            # Extract each runway report inside the SNOWTAM:
-            # <DDHHMM> <RWY_DESIGNATOR> <C/C/C> <COV> <DEPTH> <DESC/DESC/DESC>
+            # Extract each runway report inside the SNOWTAM (supports multiple runways per block)
             rwy_matches = re.finditer(
-                r"\b\d{8}\s+(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{2}\s+RWY|\d{8}\s+\d{2}|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
+                r"\b\d{8}\s+(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{8}\s+\d{2}|\d{2}\s+RWY|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
                 full_raw,
             )
             for rm in rwy_matches:
-                base_rwy = rm.group(1)  # e.g., "01" or "13"
-                codes = rm.group(2)     # e.g., "1/1/1"
+                base_rwy = rm.group(1)
+                codes = rm.group(2)
                 desc_raw = rm.group(3).strip()
 
-                # Simplify surface description (e.g., "ICE/ICE/ICE" -> "ICE")
                 parts = [p.strip() for p in desc_raw.split("/") if p.strip() and p.strip() != "NR"]
                 unique_desc = []
                 for p in parts:
@@ -118,7 +118,7 @@ def fetch_isavia_awos(airports):
     bi_airports = [a for a in airports if a.startswith("BI")]
 
     def fetch_one(icao):
-        url = "https://iws.isavia.is/weather/" + icao
+        url = "https://" + "iws.isavia.is/weather/" + icao
         req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.0"})
         try:
             with urllib.request.urlopen(req, timeout=6, context=context) as resp:
@@ -238,6 +238,7 @@ def build_briefing(dep, dest, extras):
         "runway_cache": runway_cache,
     }
 
+
 MOBILE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -261,8 +262,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .status.stale { color:var(--red); font-weight:700; }
   .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
   .field-lbl { font-size:10px; font-weight:800; color:var(--muted); font-family:"SF Mono",Menlo,monospace; padding-left:2px; letter-spacing:0.5px; }
-  .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
-  .field-lbl { font-size:10px; font-weight:800; color:var(--muted); font-family:"SF Mono",Menlo,monospace; padding-left:2px; letter-spacing:0.5px; }
   .route-row { display:flex; gap:6px; margin-bottom:6px; align-items:flex-end; }
   .route-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:8px 2px; text-align:center; text-transform:uppercase; }
   .route-row .btn { height:35px; width:46px; padding:0; flex-shrink:0; }
@@ -271,27 +270,24 @@ MOBILE_HTML = """<!DOCTYPE html>
   .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
   .fav-btn:disabled { opacity:0.35; cursor:default; }
   .rwy-card { position:relative; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
-  .rwy-icao { position:absolute; bottom:8px; right:10px; font-size:0.72em; font-weight:800; color:var(--muted); opacity:0.65; letter-spacing:0.5px; }
-  .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; }
-  .ap-tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
-  .ap-tab { background:var(--panel); border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:8px 14px; font-weight:800; font-size:14px; flex-shrink:0; }
-  .ap-tab.active { background:#0284c7; border-color:var(--sky); color:white; }
+  .rwy-icao { position:absolute; bottom:8px; right:10px; font-size:0.75em; font-weight:800; color:var(--sky); letter-spacing:0.5px; }
+  .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; }
+  .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; cursor:pointer; }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
-  .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:13px; }
+  .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12.5px; line-height:1.35; }
   .wind-row { display:flex; align-items:center; gap:6px; }
   .wind-row .wind-banner { flex:1; min-width:0; }
   .sticky-zoom { display:none; gap:4px; flex-shrink:0; }
   .sticky-zoom.show { display:flex; }
   .sticky-zoom .btn { padding:6px 10px; font-size:13px; }
   .rwy-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(11.5em, 1fr)); gap:8px; margin-bottom:16px; }
-  .rwy-card { position:relative; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
   .rwy-name { font-weight:800; font-size:1em; color:#f8fafc; }
   .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:0.87em; }
   .rwy-xw { font-weight:700; margin-top:2px; font-size:0.87em; }
   .rwy-hw { margin-top:2px; font-size:0.8em; }
   .rwy-temp { margin-top:3px; font-size:0.8em; color:#cbd5e1; }
-  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; }
-  .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; }
+  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; padding-right:42px; }
+  .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; padding-right:42px; }
   .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
   .rwy-top > div:first-child { min-width:0; }
   .wind-dial { position:relative; width:42px; height:42px; flex-shrink:0; border:1px solid var(--border); border-radius:50%; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; }
@@ -328,10 +324,10 @@ MOBILE_HTML = """<!DOCTYPE html>
     <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
   <div class="fav-row">
-    <button class="fav-btn" id="qBtn0" onclick="selectSlot(0)">BIKF</button>
-    <button class="fav-btn" id="qBtn1" onclick="selectSlot(1)">BIRK</button>
-    <button class="fav-btn" id="qBtn2" onclick="selectSlot(2)">BIAR</button>
-    <button class="fav-btn" id="qBtn3" onclick="selectSlot(3)">BIEG</button>
+    <button class="fav-btn" id="qBtn0" onclick="toggleSlot(0)">BIKF</button>
+    <button class="fav-btn" id="qBtn1" onclick="toggleSlot(1)">BIRK</button>
+    <button class="fav-btn" id="qBtn2" onclick="toggleSlot(2)">BIAR</button>
+    <button class="fav-btn" id="qBtn3" onclick="toggleSlot(3)">BIEG</button>
   </div>
   <div class="sticky-hdr">
     <div class="wind-row">
@@ -349,7 +345,14 @@ MOBILE_HTML = """<!DOCTYPE html>
   <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
   </div>
   <script>
-  let state = { selected: "BIRK", data: null, countdown: 15, isFetching: false, zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0") };
+  let state = {
+    selectedSlots: [ 1 ],
+    data: null,
+    countdown: 15,
+    isFetching: false,
+    zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0")
+  };
+
   function applyZoom() {
     document.body.style.fontSize = (15 * state.zoom) + "px";
     try { localStorage.setItem("iceland_dsp_zoom", String(state.zoom)); } catch (e) {}
@@ -359,6 +362,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     applyZoom();
   }
   applyZoom();
+
   const earthHost = ["earth", "nullschool", "net"].join(".");
   const frHost = ["flightradar24", "com"].join(".");
   const links = [
@@ -369,9 +373,15 @@ MOBILE_HTML = """<!DOCTYPE html>
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_top">${l}</a>`).join("");
 
+  function minRwyCode(c) {
+    if (!c) return 6;
+    const nums = c.split("/").map(Number).filter(n => !isNaN(n));
+    return nums.length ? Math.min(...nums) : 6;
+  }
+
   function codeColor(c) {
     if (!c) return "var(--muted)";
-    const min = Math.min(...c.split("/").map(Number).filter(n => !isNaN(n)));
+    const min = minRwyCode(c);
     return min <= 3 ? "var(--red)" : (min === 4 ? "var(--amber)" : "var(--green)");
   }
 
@@ -406,12 +416,21 @@ MOBILE_HTML = """<!DOCTYPE html>
     ];
   }
 
-  function selectSlot(idx) {
-    const code = getSlotCodes()[idx];
-    if (code && code.length === 4 && state.data && state.data.airports.includes(code)) {
-      state.selected = code;
-      render();
+  function toggleSlot(idx) {
+    const slots = getSlotCodes();
+    const code = slots[idx];
+    if (!code || code.length !== 4 || !state.data || !state.data.airports.includes(code)) return;
+
+    const pos = state.selectedSlots.indexOf(idx);
+    if (pos !== -1) {
+      if (state.selectedSlots.length > 1) {
+        state.selectedSlots.splice(pos, 1);
+      }
+    } else {
+      state.selectedSlots.push(idx);
+      state.selectedSlots.sort((a, b) => a - b);
     }
+    render();
   }
 
   async function loadData() {
@@ -420,11 +439,12 @@ MOBILE_HTML = """<!DOCTYPE html>
     const dest = slots[1] || "BIRK";
     const extras = [slots[2], slots[3]].filter(c => c.length === 4).join(" ");
 
-    // Auto-select whichever box the user just edited
-    for (let i = 0; i < 4; i++) {
-      if (slots[i].length === 4 && slots[i] !== lastInputs[i]) {
-        state.selected = slots[i];
-        break;
+    if (state.selectedSlots.length === 1) {
+      for (let i = 0; i < 4; i++) {
+        if (slots[i].length === 4 && slots[i] !== lastInputs[i]) {
+          state.selectedSlots = [i];
+          break;
+        }
       }
     }
     lastInputs = [...slots];
@@ -432,50 +452,127 @@ MOBILE_HTML = """<!DOCTYPE html>
     const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
     state.data = await resp.json();
     if (!state.data.timestamp_ms) state.data.timestamp_ms = Date.now();
-    if (!state.data.airports.includes(state.selected)) state.selected = state.data.dest;
+
+    state.selectedSlots = state.selectedSlots.filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
+    if (state.selectedSlots.length === 0) state.selectedSlots = [ 1 ];
+
     render();
   }
 
+  function evaluateRunway(icao, rwyName, hdg) {
+    const d = state.data;
+    const awos = (d.awos_map || {})[icao];
+    const metar = (d.metar_map || {})[icao];
+    const snow = (d.snowtam_map || {})[icao];
+    const base = awos && (awos.default || Object.values(awos.runways || {})[ 0 ]);
+    const rs = (awos && awos.runways && awos.runways[rwyName]) ? awos.runways[rwyName] : base;
+
+    const rd = rs ? rs.wdir : (metar ? metar.wdir : null);
+    const wsp = rs ? rs.wspd : (metar ? (metar.wspd || 0) : 0);
+    const wgs = rs ? rs.wgst : (metar ? metar.wgst : null);
+    const eff = wgs || wsp;
+
+    let hw = 0, xw = 0;
+    if (typeof rd === "number" && eff > 0) {
+      const rad = (rd - hdg) * Math.PI / 180;
+      hw = Math.round(eff * Math.cos(rad));
+      xw = Math.round(Math.abs(eff * Math.sin(rad)));
+    }
+
+    const cond = snow && snow.runways ? snow.runways[rwyName] : null;
+    const rwyccMin = cond ? minRwyCode(cond.codes) : 6;
+
+    const tailwindPenalty = hw < 0 ? Math.abs(hw) * 25 : 0;
+    const score = (rwyccMin * 1000) - tailwindPenalty - (xw * 4) + hw;
+
+    return { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, score };
+  }
+
+  function buildRunwayCard(ev, showBestBadge) {
+    const { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond } = ev;
+    const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
+    const dialCol = (xw >= 25 || hw <= -10) ? "var(--red)" : ((xw >= 15 || hw <= -7) ? "var(--amber)" : "var(--green)");
+    const wLine = (rd === "CALM" || wsp === 0) ? "CALM" : `${String(rd).padStart(3, "0")}°/${wsp}${wgs ? "G" + wgs : ""}kt`;
+    const tempTxt = rs && rs.tempAir != null
+      ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface <= 0 ? "var(--sky)" : "#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "")
+      : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
+    const condHtml = cond
+      ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>`
+      : (icao.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
+    const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
+    const dialHtml = `<div class="wind-dial"><span class="n-lbl">RWY</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
+    const badgeHtml = showBestBadge ? `<div class="best-tag">BEST RWY</div>` : "";
+
+    const card = document.createElement("div");
+    card.className = "rwy-card";
+    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-icao">${icao}</div>`;
+    return card;
+  }
+
+  function formatWindSummary(icao) {
+    const d = state.data;
+    const awos = (d.awos_map || {})[icao];
+    const metar = (d.metar_map || {})[icao];
+    const base = awos && (awos.default || Object.values(awos.runways || {})[0]);
+    const wd = base ? base.wdir : (metar ? metar.wdir : null);
+    const ws = base ? base.wspd : (metar ? (metar.wspd || 0) : 0);
+    const wg = base ? base.wgst : (metar ? metar.wgst : null);
+    const wTxt = (wd === "CALM" || ws === 0) ? "CALM" : `${typeof wd === "number" ? String(wd).padStart(3, "0") + "°" : (wd || "VRB")}/${ws}${wg ? "G" + wg : ""}kt`;
+    return { wTxt, isAwos: Boolean(base) };
+  }
+
   function render() {
-    const d = state.data; if (!d) return;
+    const d = state.data;
+    if (!d) return;
     const slots = getSlotCodes();
+
     slots.forEach((code, i) => {
       const b = document.getElementById("qBtn" + i);
       if (!b) return;
       b.textContent = code || "----";
       b.disabled = code.length !== 4;
-      b.classList.toggle("active-ap", code.length === 4 && code === state.selected);
+      b.classList.toggle("active-ap", code.length === 4 && state.selectedSlots.includes(i));
     });
 
+    const activeCodes = state.selectedSlots.map(i => slots[i]).filter(c => c && c.length === 4);
+    const isMulti = activeCodes.length > 1;
+    const grid = document.getElementById("rwyGrid");
+    grid.innerHTML = "";
 
-    const t = state.selected, awos = (d.awos_map||{})[t], metar = (d.metar_map||{})[t], rwys = (d.runway_cache||{})[t]||[], snow = (d.snowtam_map||{})[t];
-    const base = awos && (awos.default || Object.values(awos.runways||{})[0]);
-    const wd = base ? base.wdir : (metar ? metar.wdir : null), ws = base ? base.wspd : (metar ? (metar.wspd||0) : 0), wg = base ? base.wgst : (metar ? metar.wgst : null);
-    document.getElementById("windBanner").innerHTML = `${t}: ${typeof wd==="number"?String(wd).padStart(3,"0")+"°":(wd||"CALM")} at ${ws}${wg?"G"+wg:""} kt ${base?"[ISAVIA AWOS]":"[METAR]"}`;
-    const grid = document.getElementById("rwyGrid"); grid.innerHTML = "";
-    rwys.forEach(([rwyName, hdg]) => {
-      const rs = (awos && awos.runways && awos.runways[rwyName]) ? awos.runways[rwyName] : base;
-      const rd = rs ? rs.wdir : (metar ? metar.wdir : null), wsp = rs ? rs.wspd : (metar ? (metar.wspd||0) : 0), wgs = rs ? rs.wgst : (metar ? metar.wgst : null);
-      const eff = wgs || wsp;
-      let hw = 0, xw = 0;
-      if (typeof rd === "number" && eff > 0) { const rad = (rd - hdg) * Math.PI / 180; hw = Math.round(eff * Math.cos(rad)); xw = Math.round(Math.abs(eff * Math.sin(rad))); }
-      const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
-      const dialCol = (xw >= 25 || hw <= -10) ? "var(--red)" : ((xw >= 15 || hw <= -7) ? "var(--amber)" : "var(--green)");
-      const wLine = (rd==="CALM"||wsp===0) ? "CALM" : `${String(rd).padStart(3,"0")}°/${wsp}${wgs?"G"+wgs:""}kt`;
-      let tempTxt = rs && rs.tempAir != null ? `Air ${rs.tempAir}°` + (rs.tempSurface != null ? ` | <span style="color:${rs.tempSurface<=0?"var(--sky)":"#cbd5e1"}">Sfc ${rs.tempSurface}°</span>` : "") : (metar && metar.temp != null ? `Temp: ${Math.round(metar.temp)}°C` : "Temp: N/A");
-      const cond = snow && snow.runways ? snow.runways[rwyName] : null;
-      const condHtml = cond ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>` : (t.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
-      const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
-      const dialHtml = `<div class="wind-dial"><span class="n-lbl">RWY</span><svg width="36" height="36" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${(typeof rd === "number" && wsp > 0) ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>` : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`}</svg></div>`;
-      const card = document.createElement("div"); card.className = "rwy-card";
-      card.innerHTML = `<div class="rwy-top"><div><div class="rwy-name">${rwyName} (${String(hdg).padStart(3,"0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw>=0?"#e2e8f0":"#fb923c"}">${hw>=0?"HW: "+hw+"kt":"TW: "+Math.abs(hw)+"kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-icao">${t}</div>`;
-      grid.appendChild(card);
-    });
-    const feed = document.getElementById("feedArea"); feed.innerHTML = "";
+    if (!isMulti) {
+      const t = activeCodes[ 0 ] || d.dest;
+      const { wTxt, isAwos } = formatWindSummary(t);
+      document.getElementById("windBanner").innerHTML = `${t}: ${wTxt} ${isAwos ? "[ISAVIA AWOS]" : "[METAR]"}`;
+      const rwys = (d.runway_cache || {})[t] || [ ];
+      rwys.forEach(([rwyName, hdg]) => {
+        const ev = evaluateRunway(t, rwyName, hdg);
+        grid.appendChild(buildRunwayCard(ev, false));
+      });
+    } else {
+      const bannerParts = activeCodes.map(icao => {
+        const { wTxt } = formatWindSummary(icao);
+        return `${icao} ${wTxt}`;
+      });
+      document.getElementById("windBanner").innerHTML = bannerParts.join(" &nbsp;|&nbsp; ");
+
+      activeCodes.forEach(icao => {
+        const rwys = (d.runway_cache || {})[icao] || [ ];
+        if (!rwys.length) return;
+        const evaluated = rwys.map(([rwyName, hdg]) => evaluateRunway(icao, rwyName, hdg));
+        evaluated.sort((a, b) => b.score - a.score);
+        grid.appendChild(buildRunwayCard(evaluated[ 0 ], true));
+      });
+    }
+
+    const feed = document.getElementById("feedArea");
+    feed.innerHTML = "";
     d.airports.forEach(icao => {
-      const m = ((d.metar_map||{})[icao]||{}).rawOb || "No METAR", tf = ((d.taf_map||{})[icao]||{}).rawTAF || "No TAF", s = ((d.snowtam_map||{})[icao]||{}).raw || "";
-      const div = document.createElement("div"); div.className = "feed-card";
-      div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s?`<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>`:""}`;
+      const m = ((d.metar_map || {})[icao] || {}).rawOb || "No METAR";
+      const tf = ((d.taf_map || {})[icao] || {}).rawTAF || "No TAF";
+      const s = ((d.snowtam_map || {})[icao] || {}).raw || "";
+      const div = document.createElement("div");
+      div.className = "feed-card";
+      div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s ? `<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>` : ""}`;
       feed.appendChild(div);
     });
     updateStatusBar();
@@ -510,7 +607,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
   }
 
-
   safeLoadData();
 
   function resumeApp() {
@@ -533,6 +629,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       updateStatusBar();
     }
   }, 1000);
+
   window.addEventListener("scroll", () => {
     const grid = document.getElementById("rwyGrid");
     const sz = document.getElementById("stickyZoom");
@@ -540,15 +637,14 @@ MOBILE_HTML = """<!DOCTYPE html>
       sz.classList.toggle("show", grid.getBoundingClientRect().bottom < 70);
     }
   }, { passive: true });
-  
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
 </script></body></html>
 """
-
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v19";
+const CACHE_NAME = "iceland-dispatch-v20";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -581,9 +677,6 @@ self.addEventListener("fetch", e => {
 });
 """
 
-import struct
-import zlib
-
 def make_icon_png(size=512):
     rows = []
     cx = cy = size / 2.0
@@ -594,12 +687,9 @@ def make_icon_png(size=512):
         for x in range(size):
             dx, dy = x - cx, y - cy
             dist = (dx * dx + dy * dy) ** 0.5
-            # Background: #0f172a (15, 23, 42)
             r, g, b = 15, 23, 42
-            # Sky-blue compass ring: #38bdf8 (56, 189, 248)
             if r_inner <= dist <= r_outer:
                 r, g, b = 56, 189, 248
-            # White airplane silhouette in center
             nx, ny = dx / size, dy / size
             in_fuselage = abs(nx) <= 0.032 and -0.26 <= ny <= 0.25
             in_wings = abs(nx) <= 0.26 and (-0.04 + abs(nx) * 0.28) <= ny <= (0.04 + abs(nx) * 0.18)
@@ -658,3 +748,5 @@ class MobileHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     ThreadingHTTPServer(("0.0.0.0", port), MobileHandler).serve_forever()
+
+
