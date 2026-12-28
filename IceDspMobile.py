@@ -65,7 +65,7 @@ def fetch_isavia_snowtams():
 
             # Extract each runway report inside the SNOWTAM (supports multiple runways per block)
             rwy_matches = re.finditer(
-                r"\b\d{8}\s+(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{8}\s+\d{2}|\d{2}\s+RWY|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
+                r"\b(?:\d{8}\s+)?(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{8}\s+\d{2}|\d{2}\s+[0-6X]/[0-6X]/[0-6X]|\d{2}\s+RWY|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
                 full_raw,
             )
             for rm in rwy_matches:
@@ -265,7 +265,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .route-row { display:flex; gap:6px; margin-bottom:6px; align-items:flex-end; }
   .route-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:8px 2px; text-align:center; text-transform:uppercase; }
   .route-row .btn { height:35px; width:46px; padding:0; flex-shrink:0; }
-  .fav-row { display:flex; gap:6px; margin-bottom:12px; padding-right:52px; }
+  .fav-row { display:flex; gap:6px; margin-bottom:12px; }
   .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:8px 2px; text-align:center; cursor:pointer; }
   .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
   .fav-btn:disabled { opacity:0.35; cursor:default; }
@@ -328,6 +328,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     <button class="fav-btn" id="qBtn1" onclick="toggleSlot(1)">BIRK</button>
     <button class="fav-btn" id="qBtn2" onclick="toggleSlot(2)">BIAR</button>
     <button class="fav-btn" id="qBtn3" onclick="toggleSlot(3)">BIEG</button>
+    <button class="fav-btn" id="qBtnAll" style="flex:0 0 46px;" onclick="toggleAllSlots()">ALL</button>
   </div>
   <div class="sticky-hdr">
     <div class="wind-row">
@@ -432,7 +433,19 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
     render();
   }
+  function toggleAllSlots() {
+    if (!state.data) return;
+    const slots = getSlotCodes();
+    const validIndices = [ 0, 1, 2, 3 ].filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
+    if (!validIndices.length) return;
 
+    if (state.selectedSlots.length >= validIndices.length) {
+      state.selectedSlots = validIndices.includes(1) ? [ 1 ] : [ validIndices[ 0 ] ];
+    } else {
+      state.selectedSlots = validIndices;
+    }
+    render();
+  }
   async function loadData() {
     const slots = getSlotCodes();
     const dep = slots[0] || "BIKF";
@@ -533,6 +546,12 @@ MOBILE_HTML = """<!DOCTYPE html>
       b.disabled = code.length !== 4;
       b.classList.toggle("active-ap", code.length === 4 && state.selectedSlots.includes(i));
     });
+    const validIndices = [ 0, 1, 2, 3 ].filter(i => slots[i] && slots[i].length === 4);
+    const allBtn = document.getElementById("qBtnAll");
+    if (allBtn) {
+      allBtn.disabled = validIndices.length <= 1;
+      allBtn.classList.toggle("active-ap", validIndices.length > 1 && state.selectedSlots.length >= validIndices.length);
+    }
 
     const activeCodes = state.selectedSlots.map(i => slots[i]).filter(c => c && c.length === 4);
     const isMulti = activeCodes.length > 1;
@@ -644,7 +663,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v20";
+const CACHE_NAME = "iceland-dispatch-v21";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
