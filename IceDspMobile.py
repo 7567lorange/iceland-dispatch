@@ -412,6 +412,17 @@ MOBILE_HTML = """<!DOCTYPE html>
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:700; font-size:13.5px; cursor:pointer; }
   .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:7px 9px; }
   .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
+  .brand-col { display:flex; flex-direction:column; align-items:flex-start; gap:4px; flex-shrink:0; }
+  .brand-btns { display:flex; gap:4px; align-items:center; }
+  .brand-btns .mode-btn { padding:3px 8px; font-size:11.5px; border-radius:6px; }
+  .info-btn { background:#1e293b; color:var(--sky); border:1px solid #475569; border-radius:6px; padding:3px 7px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:11.5px; cursor:pointer; }
+  .info-list { font-size:11.5px; line-height:1.45; color:#cbd5e1; margin-bottom:10px; }
+  .info-list div { margin-bottom:6px; }
+  .limit-box { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:9px; margin-bottom:8px; }
+  .limit-row { display:flex; gap:8px; margin-top:6px; }
+  .limit-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:6px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; padding:6px; text-align:center; }
+  .limit-actions { display:flex; gap:6px; margin-top:8px; }
+  .limit-actions .btn { flex:1; padding:7px 8px; font-size:12px; }  
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12.5px; line-height:1.35; }
   .wind-row { display:flex; align-items:center; gap:6px; }
@@ -455,10 +466,15 @@ MOBILE_HTML = """<!DOCTYPE html>
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
   <div class="topbar">
-    <div class="title">AS_ICE</div>
+    <div class="brand-col">
+      <div class="title">AS_ICE</div>
+      <div class="brand-btns">
+        <button class="btn mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits">GA</button>
+        <button class="info-btn" onclick="openInfoModal()" title="Info & Custom Limits" aria-label="Info and custom limits">?</button>
+      </div>
+    </div>
     <div class="status" id="status">Loading...</div>
-    <div style="display:flex;gap:5px;flex-shrink:0;">
-      <button class="btn mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits: GA vs Commercial">GA</button>
+    <div style="display:flex;gap:6px;flex-shrink:0;">
       <button class="btn" onclick="changeZoom(-0.1)">A-</button>
       <button class="btn" onclick="changeZoom(0.1)">A+</button>
     </div>
@@ -539,6 +555,41 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
+  <!-- Info & Custom Crosswind Limits Modal -->
+  <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
+    <div class="rose-modal">
+      <div class="rose-hdr">
+        <div>
+          <div class="rose-title">DISPATCH GUIDE &amp; LIMITS</div>
+          <div class="rose-sub">MODES • BADGES • PERSONAL MINIMUMS</div>
+        </div>
+        <button class="rose-close" onclick="closeInfoModal()" aria-label="Close">✕</button>
+      </div>
+      <div class="info-list">
+        <div><strong style="color:var(--sky)">GA Mode:</strong> General Aviation defaults — Amber caution &gt; <strong>15 kt</strong> XW, Red warning &gt; <strong>20 kt</strong> XW.</div>
+        <div><strong style="color:var(--sky)">COMM Mode:</strong> Commercial defaults — Amber caution &gt; <strong>25 kt</strong> XW, Red warning &gt; <strong>35 kt</strong> XW.</div>
+        <div><strong style="color:var(--amber)">RWYCC Braking:</strong> Code <strong>3</strong> triggers Amber caution; <strong>≤ 2</strong> triggers Red warning in all modes.</div>
+        <div><strong style="color:#f8fafc">Airport Buttons:</strong> Tap any ICAO to view all runways at that field; tap <strong>ALL</strong> to compare favored runways.</div>
+      </div>
+      <div class="limit-box">
+        <div class="field-lbl" style="color:var(--sky);">CUSTOM CROSSWIND LIMITS (KT)</div>
+        <div class="limit-row">
+          <div class="field-grp">
+            <label class="field-lbl" for="custCautionInp">CAUTION (&gt; KT)</label>
+            <input id="custCautionInp" type="number" min="5" max="50" placeholder="15" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl" for="custMaxInp">MAX LIMIT (&gt; KT)</label>
+            <input id="custMaxInp" type="number" min="5" max="60" placeholder="20" />
+          </div>
+        </div>
+        <div class="limit-actions">
+          <button class="btn" onclick="saveCustomLimits()">Save Custom</button>
+          <button class="btn" style="background:#334155;" onclick="resetCustomLimits()">Reset Default</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <script>
   let state = {
     viewMode: "SINGLE",
@@ -589,12 +640,25 @@ MOBILE_HTML = """<!DOCTYPE html>
   function updateModeBtn() {
     const btn = document.getElementById("modeBtn");
     if (!btn) return;
-    btn.textContent = state.aircraftMode;
-    btn.classList.toggle("comm", state.aircraftMode === "COMM");
+    const custMax = parseInt(localStorage.getItem("iceland_dsp_cust_max") || "", 10);
+    if (state.aircraftMode === "CUST" && !isNaN(custMax)) {
+      btn.textContent = `CUST ${custMax}kt`;
+      btn.classList.add("comm");
+    } else {
+      btn.textContent = state.aircraftMode;
+      btn.classList.toggle("comm", state.aircraftMode === "COMM");
+    }
   }
 
   function toggleAircraftMode() {
-    state.aircraftMode = state.aircraftMode === "GA" ? "COMM" : "GA";
+    const hasCustom = !isNaN(parseInt(localStorage.getItem("iceland_dsp_cust_max") || "", 10));
+    if (state.aircraftMode === "GA") {
+      state.aircraftMode = "COMM";
+    } else if (state.aircraftMode === "COMM" && hasCustom) {
+      state.aircraftMode = "CUST";
+    } else {
+      state.aircraftMode = "GA";
+    }
     try { localStorage.setItem("iceland_dsp_mode", state.aircraftMode); } catch (e) {}
     updateModeBtn();
     render();
@@ -602,9 +666,52 @@ MOBILE_HTML = """<!DOCTYPE html>
   updateModeBtn();
 
   function getCrosswindLimits() {
+    if (state.aircraftMode === "CUST") {
+      const c = parseInt(localStorage.getItem("iceland_dsp_cust_caution") || "15", 10);
+      const m = parseInt(localStorage.getItem("iceland_dsp_cust_max") || "20", 10);
+      if (!isNaN(c) && !isNaN(m)) return { cautionXw: c, maxXw: m };
+    }
     return state.aircraftMode === "COMM"
       ? { cautionXw: 25, maxXw: 35 }
       : { cautionXw: 15, maxXw: 20 };
+  }
+
+  function openInfoModal() {
+    const { cautionXw, maxXw } = getCrosswindLimits();
+    document.getElementById("custCautionInp").value = cautionXw;
+    document.getElementById("custMaxInp").value = maxXw;
+    document.getElementById("infoModal").classList.add("open");
+  }
+
+  function closeInfoModal() {
+    document.getElementById("infoModal").classList.remove("open");
+  }
+
+  function saveCustomLimits() {
+    const c = parseInt(document.getElementById("custCautionInp").value, 10);
+    const m = parseInt(document.getElementById("custMaxInp").value, 10);
+    if (isNaN(c) || isNaN(m) || c < 1 || m < c) return;
+    try {
+      localStorage.setItem("iceland_dsp_cust_caution", String(c));
+      localStorage.setItem("iceland_dsp_cust_max", String(m));
+      localStorage.setItem("iceland_dsp_mode", "CUST");
+    } catch (e) {}
+    state.aircraftMode = "CUST";
+    updateModeBtn();
+    closeInfoModal();
+    render();
+  }
+
+  function resetCustomLimits() {
+    try {
+      localStorage.removeItem("iceland_dsp_cust_caution");
+      localStorage.removeItem("iceland_dsp_cust_max");
+      localStorage.setItem("iceland_dsp_mode", "GA");
+    } catch (e) {}
+    state.aircraftMode = "GA";
+    updateModeBtn();
+    closeInfoModal();
+    render();
   }
 
   function getFavoredBadge(xw, rwyccMin) {
@@ -1162,7 +1269,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v28";
+const CACHE_NAME = "iceland-dispatch-v29";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
