@@ -1,0 +1,1313 @@
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+import re
+import ssl
+import struct
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+
+import certifi
+
+FALLBACK_RUNWAYS = {
+    "BIKF": [["RWY 01", 360], ["RWY 19", 180], ["RWY 10", 90], ["RWY 28", 270]],
+    "BIRK": [["RWY 01", 358], ["RWY 19", 178], ["RWY 13", 118], ["RWY 31", 298]],
+    "BIAR": [["RWY 01", 357], ["RWY 19", 177]],
+    "BIEG": [["RWY 03", 21], ["RWY 21", 201]],
+}
+
+ICELAND_FREQS = {
+    "BIKF": "TWR 118.3",
+    "BIRK": "TWR 118.1",
+    "BIAR": "TWR 118.2",
+    "BIEG": "AFIS 118.1",
+    "BIIS": "AFIS 118.1",
+    "BIVM": "AFIS 118.1",
+    "BIHN": "AFIS 118.1",
+    "BIBD": "AFIS 118.1",
+    "BIGJ": "AFIS 118.1",
+    "BITH": "AFIS 118.1",
+    "BIHU": "AFIS 118.1",
+    "BIVO": "AFIS 118.1",
+    "BIGR": "AFIS 118.1",
+    "BIKP": "AFIS 118.1",
+    "BISI": "AFIS 118.1",
+    "BIBA": "AFIS 118.1",
+}
+
+runway_cache = dict(FALLBACK_RUNWAYS)
+freq_cache = dict(ICELAND_FREQS)
+
+# Rolling 60-minute AWOS history per airport & runway
+awos_history = {}
+tracked_bi_airports = {"BIKF", "BIRK", "BIAR", "BIEG"}
+history_lock = threading.Lock()
+
+
+def record_awos_samples(awos_map, now_ms=None):
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    cutoff_ms = now_ms - (65 * 60 * 1000)
+    with history_lock:
+        for icao, info in awos_map.items():
+            ap_hist = awos_history.setdefault(icao, {})
+            buckets = {"DEFAULT": info.get("default")}
+            for rwy_name, rdata in (info.get("runways") or {}).items():
+                buckets[rwy_name] = rdata
+            for key, sensor in buckets.items():
+                if not sensor:
+                    continue
+                dq = ap_hist.setdefault(key, deque(maxlen=400))
+                # Deduplicate samples closer than 12 seconds apart
+                if dq and (now_ms - dq[-1]["ts"]) < 12000:
+                    continue
+                dq.append({
+                    "ts": now_ms,
+                    "wdir": sensor.get("wdir"),
+                    "wspd": sensor.get("wspd", 0),
+                    "wgst": sensor.get("wgst"),
+                })
+                while dq and dq[0]["ts"] < cutoff_ms:
+                    dq.popleft()
+
+
+def get_wind_history(icao, rwy_name, mins=60):
+    now_ms = int(time.time() * 1000)
+    cutoff_ms = now_ms - (mins * 60 * 1000)
+    samples = []
+    source = "ISAVIA AWOS"
+
+    with history_lock:
+        ap_hist = awos_history.get(icao) or {}
+        dq = ap_hist.get(rwy_name) or ap_hist.get("DEFAULT")
+        if dq:
+            samples = [s for s in dq if s["ts"] >= cutoff_ms]
+
+    # Fallback to recent METAR/SPECI if no AWOS samples exist (e.g., non-BI airport or cold start)
+    if len(samples) < 2:
+        try:
+            metars = fetch_json("metar", {"ids": icao, "hours": "2"})
+            metar_samples = []
+            for m in metars:
+                obs_time = m.get("obsTime")
+                ts_ms = int(obs_time * 1000) if isinstance(obs_time, (int, float)) else now_ms
+                if ts_ms >= cutoff_ms:
+                    wdir = m.get("wdir")
+                    metar_samples.append({
+                        "ts": ts_ms,
+                        "wdir": int(wdir) % 360 if isinstance(wdir, (int, float)) else None,
+                        "wspd": int(m.get("wspd") or 0),
+                        "wgst": int(m["wgst"]) if m.get("wgst") is not None else None,
+                    })
+            if metar_samples:
+                metar_samples.sort(key=lambda x: x["ts"])
+                if not samples:
+                    samples = metar_samples
+                    source = "METAR/SPECI"
+        except Exception:
+            pass
+
+    return {"icao": icao, "rwy": rwy_name, "mins": mins, "source": source, "samples": samples}
+
+
+def fetch_json(endpoint, params=None):
+    host = "https://aviationweather.gov"
+    base = host + "/api/data/" + endpoint
+    query = "?format=json"
+    if params:
+        query += "&" + "&".join(f"{k}={v}" for k, v in params.items() if v)
+    url = base + query
+    req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
+    context = ssl.create_default_context(cafile=certifi.where())
+    try:
+        with urllib.request.urlopen(req, timeout=12, context=context) as resp:
+            if resp.status == 204:
+                return []
+            raw = resp.read().decode("utf-8").strip()
+            return json.loads(raw) if raw else []
+    except urllib.error.HTTPError as e:
+        if e.code == 204:
+            return []
+        raise
+
+
+def fetch_isavia_snowtams():
+    """Fetches and parses live SNOWTAM runway condition codes from Isavia ANS."""
+    url = "https://" + "avians.is/en/c-preflight-information/snowtam"
+    req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
+    context = ssl.create_default_context(cafile=certifi.where())
+    snowtam_map = {}
+    try:
+        with urllib.request.urlopen(req, timeout=10, context=context) as resp:
+            html = resp.read().decode("utf-8", errors="ignore")
+        text = re.sub(r"<[^>]+>", " ", html)
+        text = re.sub(r"\s+", " ", text)
+
+        matches = re.finditer(r"(SWBI\d{4}\s+([A-Z]{4})\s+\d{8}\s*\([^)]+\))", text)
+        for m in matches:
+            full_raw = m.group(1).strip()
+            icao = m.group(2).strip()
+            runways_parsed = {}
+
+            rwy_matches = re.finditer(
+                r"\b(?:\d{8}\s+)?(\d{2}[LRC]?)\s+([0-6X]/[0-6X]/[0-6X])\s+\S+\s+\S+\s+([A-Z0-9 /]+?)(?=\s+(?:\d{8}\s+\d{2}|\d{2}\s+[0-6X]/[0-6X]/[0-6X]|\d{2}\s+RWY|ALL\s+|REMARK/|RWY\s+\d{2}|\)))",
+                full_raw,
+            )
+            for rm in rwy_matches:
+                base_rwy = rm.group(1)
+                codes = rm.group(2)
+                desc_raw = rm.group(3).strip()
+
+                parts = [p.strip() for p in desc_raw.split("/") if p.strip() and p.strip() != "NR"]
+                unique_desc = []
+                for p in parts:
+                    if p not in unique_desc:
+                        unique_desc.append(p)
+                clean_desc = " / ".join(unique_desc) if unique_desc else desc_raw
+
+                runways_parsed[f"RWY {base_rwy}"] = {
+                    "codes": codes,
+                    "desc": clean_desc,
+                }
+
+                num_part = re.match(r"(\d{2})([LRC]?)", base_rwy)
+                if num_part:
+                    r_num = int(num_part.group(1))
+                    r_side = num_part.group(2)
+                    opp_num = (r_num + 18) % 36
+                    if opp_num == 0:
+                        opp_num = 36
+                    opp_side = {"L": "R", "R": "L", "C": "C", "": ""}.get(r_side, "")
+                    opp_rwy = f"RWY {opp_num:02d}{opp_side}"
+                    rev_codes = "/".join(reversed(codes.split("/")))
+                    rev_desc = " / ".join(reversed(unique_desc)) if len(unique_desc) > 1 else clean_desc
+                    runways_parsed[opp_rwy] = {
+                        "codes": rev_codes,
+                        "desc": rev_desc,
+                    }
+
+            snowtam_map[icao] = {
+                "raw": full_raw,
+                "runways": runways_parsed,
+            }
+    except Exception:
+        pass
+    return snowtam_map
+
+
+def fetch_isavia_awos(airports):
+    """Fetches live 2-min AWOS wind & surface temps from Isavia (iws.isavia.is) in parallel."""
+    awos_map = {}
+    context = ssl.create_default_context(cafile=certifi.where())
+    bi_airports = [a for a in airports if a.startswith("BI")]
+
+    def fetch_one(icao):
+        url = "https://" + "iws.isavia.is/weather/" + icao
+        req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
+        try:
+            with urllib.request.urlopen(req, timeout=6, context=context) as resp:
+                raw = json.loads(resp.read().decode("utf-8"))
+            data = raw.get("data") or {}
+            if not isinstance(data, dict):
+                return icao, None
+
+            def extract_sensor(z):
+                if not isinstance(z, dict):
+                    return None
+
+                def val(k):
+                    obj = z.get(k)
+                    return obj.get("value") if isinstance(obj, dict) else None
+
+                wdir = val("windDirection2MinutesAvg")
+                if wdir is None:
+                    wdir = val("windDirection")
+                if wdir is None:
+                    wdir = val("windDirection10MinutesAvg")
+
+                wspd = val("windSpeed2MinutesAvg")
+                if wspd is None:
+                    wspd = val("windSpeed")
+                if wspd is None:
+                    wspd = val("windSpeed10MinutesAvg")
+
+                wgst = val("windSpeed2MinutesMax")
+                if wgst is None:
+                    wgst = val("windSpeed10MinutesMax")
+
+                if wdir is None and wspd is None:
+                    return None
+                return {
+                    "wdir": int(round(float(wdir))) % 360 if wdir is not None else None,
+                    "wspd": int(round(float(wspd))) if wspd is not None else 0,
+                    "wgst": int(round(float(wgst))) if (wgst is not None and wspd is not None and (wgst - wspd) >= 3) else None,
+                    "tempAir": round(float(val("tempAir")), 1) if val("tempAir") is not None else None,
+                    "tempSurface": round(float(val("tempSurface")), 1) if val("tempSurface") is not None else None,
+                }
+
+            rwy_sensors = {}
+            default_sensor = None
+            for zname, zdata in data.items():
+                parsed = extract_sensor(zdata)
+                if not parsed:
+                    continue
+
+                if default_sensor is None:
+                    default_sensor = parsed
+                m = re.match(r"^(?:rwyTdz|rwy)(\d{2}[LRC]?)$", zname, re.I)
+                if m:
+                    rwy_sensors["RWY " + m.group(1).upper()] = parsed
+
+            if default_sensor or rwy_sensors:
+                return icao, {"default": default_sensor, "runways": rwy_sensors}
+        except Exception:
+            pass
+        return icao, None
+
+    if bi_airports:
+        with ThreadPoolExecutor(max_workers=len(bi_airports)) as pool:
+            for icao, res in pool.map(fetch_one, bi_airports):
+                if res:
+                    awos_map[icao] = res
+    return awos_map
+
+
+def background_awos_loop():
+    """Keeps a rolling 60-min 1-minute resolution buffer warm for active Icelandic airports."""
+    while True:
+        try:
+            with history_lock:
+                targets = list(tracked_bi_airports)
+            if targets:
+                awos_map = fetch_isavia_awos(targets)
+                if awos_map:
+                    record_awos_samples(awos_map)
+        except Exception:
+            pass
+        time.sleep(60)
+
+
+def parse_runways_from_airport_data(airport_obj):
+    runways = []
+    for rwy in airport_obj.get("runways", ()):
+        rwy_id = str(rwy.get("id", ""))
+        align = rwy.get("alignment")
+        if "/" in rwy_id and align is not None:
+            end1, end2 = rwy_id.split("/", 1)
+            hdg1 = int(round(float(align))) % 360
+            hdg2 = (hdg1 + 180) % 360
+            runways.append([f"RWY {end1}", hdg1])
+            runways.append([f"RWY {end2}", hdg2])
+    return runways
+
+
+def parse_freq_from_airport_data(airport_obj):
+    freqs = airport_obj.get("freqs") or []
+    if not isinstance(freqs, list):
+        return ""
+    for pref in ("TWR", "AFIS", "CTAF", "APP"):
+        for f in freqs:
+            if not isinstance(f, dict):
+                continue
+            ftype = str(f.get("type", "")).upper()
+            ffreq = str(f.get("freq", "")).strip()
+            if pref in ftype and ffreq:
+                return f"{pref} {ffreq}"
+    return ""
+
+
+def build_briefing(dep, dest, extras):
+    ordered = []
+    for code in [dep, dest] + extras:
+        c = code.upper().strip()
+        if len(c) == 4 and c.isalnum() and c not in ordered:
+            ordered.append(c)
+    with history_lock:
+        for c in ordered:
+            if c.startswith("BI"):
+                tracked_bi_airports.add(c)
+    ids_str = ",".join(ordered)
+    missing = [a for a in ordered if a not in runway_cache or a not in freq_cache]
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        f_metar = pool.submit(fetch_json, "metar", {"ids": ids_str})
+        f_taf = pool.submit(fetch_json, "taf", {"ids": ids_str})
+        f_snow = pool.submit(fetch_isavia_snowtams)
+        f_awos = pool.submit(fetch_isavia_awos, ordered)
+        f_ap = pool.submit(fetch_json, "airport", {"ids": ",".join(missing)}) if missing else None
+        metars, tafs, snowtam_map, awos_map = f_metar.result(), f_taf.result(), f_snow.result(), f_awos.result()
+        if awos_map:
+            record_awos_samples(awos_map)
+        if f_ap:
+            for ap in f_ap.result():
+                icao = ap.get("icaoId")
+                if not icao:
+                    continue
+                parsed = parse_runways_from_airport_data(ap)
+                if parsed:
+                    runway_cache[icao] = parsed
+                if icao not in freq_cache:
+                    parsed_freq = parse_freq_from_airport_data(ap)
+                    if parsed_freq:
+                        freq_cache[icao] = parsed_freq
+    now_utc = datetime.now(timezone.utc)
+    return {
+        "timestamp": now_utc.strftime("%d %b %H:%MZ"),
+        "timestamp_ms": int(now_utc.timestamp() * 1000),
+        "dep": dep,
+        "dest": dest,
+        "airports": ordered,
+        "metar_map": {m["icaoId"]: m for m in metars if m.get("icaoId")},
+        "taf_map": {t["icaoId"]: t for t in tafs if t.get("icaoId")},
+        "snowtam_map": snowtam_map,
+        "awos_map": awos_map,
+        "runway_cache": runway_cache,
+        "freq_cache": freq_cache,
+    }
+
+
+MOBILE_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Iceland Dispatch</title>
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/png" href="/icon.png" />
+<link rel="apple-touch-icon" href="/icon.png" />
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:12px 12px 28px; font-size:15px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px; }
+  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:15px; flex-shrink:0; }
+  .status { font-size:11px; color:var(--green); font-family:"SF Mono",Menlo,monospace; line-height:1.25; text-align:center; }
+  .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
+  .disclaimer strong { color:#fde047; }
+  .disclaimer a { color:var(--sky); text-decoration:underline; }
+  .status.aging { color:var(--amber); }
+  .status.stale { color:var(--red); font-weight:700; }
+  .field-grp { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
+  .field-lbl { font-size:10px; font-weight:800; color:var(--muted); font-family:"SF Mono",Menlo,monospace; padding-left:2px; letter-spacing:0.5px; }
+  .route-row { display:flex; gap:6px; margin-bottom:6px; align-items:flex-end; }
+  .route-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:8px 2px; text-align:center; text-transform:uppercase; }
+  .route-row .btn { height:35px; width:46px; padding:0; flex-shrink:0; }
+  .fav-row { display:flex; gap:6px; margin-bottom:12px; }
+  .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:8px 2px; text-align:center; cursor:pointer; }
+  .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
+  .fav-btn:disabled { opacity:0.35; cursor:default; }
+  .rwy-card { display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
+  .rwy-footer { display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:6px; font-size:0.75em; font-weight:800; }
+  .rwy-freq { color:var(--muted); }
+  .rwy-icao { color:var(--sky); letter-spacing:0.5px; }
+  .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; letter-spacing:0.3px; }
+  .best-tag.caution { background:rgba(250,204,21,0.18); color:var(--amber); border-color:rgba(250,204,21,0.45); }
+  .best-tag.warning { background:rgba(248,113,113,0.2); color:var(--red); border-color:rgba(248,113,113,0.5); }
+  .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:700; font-size:13.5px; cursor:pointer; }
+  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:7px 9px; }
+  .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
+  .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
+  .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12.5px; line-height:1.35; }
+  .wind-row { display:flex; align-items:center; gap:6px; }
+  .wind-row .wind-banner { flex:1; min-width:0; }
+  .sticky-zoom { display:none; gap:4px; flex-shrink:0; }
+  .sticky-zoom.show { display:flex; }
+  .sticky-zoom .btn { padding:6px 10px; font-size:13px; }
+  .rwy-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(11.5em, 1fr)); gap:8px; margin-bottom:16px; }
+  .rwy-name { font-weight:800; font-size:1em; color:#f8fafc; }
+  .rwy-wind { color:var(--sky); font-weight:700; margin-top:3px; font-size:0.87em; }
+  .rwy-xw { font-weight:700; margin-top:2px; font-size:0.87em; }
+  .rwy-hw { margin-top:2px; font-size:0.8em; }
+  .rwy-temp { margin-top:4px; font-size:0.78em; color:#cbd5e1; line-height:1.35; }
+  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; }
+  .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; }
+  .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+  .rwy-top > div:first-child { min-width:0; }
+  .wind-dial { position:relative; width:50px; height:50px; flex-shrink:0; border:1.5px solid rgba(56,189,248,0.55); border-radius:50%; background:rgba(15,23,42,0.75); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 0 10px rgba(56,189,248,0.16); transition:transform 0.12s ease, border-color 0.15s ease; }
+  .wind-dial:active { transform:scale(0.95); border-color:var(--sky); }
+  .wind-dial .n-lbl { position:absolute; top:-6px; left:50%; transform:translateX(-50%); background:var(--panel); padding:0 3px; font-size:9px; font-weight:800; color:var(--sky); line-height:1; }
+  .rose-backdrop { position:fixed; inset:0; background:rgba(2,6,23,0.84); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:12px; z-index:200; }
+  .rose-backdrop.open { display:flex; }
+  .rose-modal { width:100%; max-width:360px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; }
+  .rose-hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .rose-title { font-weight:800; font-size:14px; color:#f8fafc; }
+  .rose-sub { font-size:10.5px; color:var(--muted); margin-top:2px; }
+  .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
+  .tf-row { display:flex; gap:6px; margin-bottom:10px; }
+  .tf-btn { flex:1; background:#0f172a; border:1px solid var(--border); color:var(--muted); border-radius:7px; padding:6px 0; font-family:"SF Mono",Menlo,monospace; font-size:12px; font-weight:800; cursor:pointer; }
+  .tf-btn.active { background:#0284c7; border-color:var(--sky); color:white; }
+  .rose-canvas { display:flex; justify-content:center; align-items:center; background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:6px; margin-bottom:9px; }
+  .rose-legend { display:flex; justify-content:space-between; gap:4px; font-size:10px; color:#cbd5e1; margin-bottom:8px; }
+  .leg-item { display:flex; align-items:center; gap:4px; }
+  .leg-dot { width:9px; height:9px; border-radius:2px; display:inline-block; }
+  .rose-stats { display:flex; justify-content:space-between; background:#0f172a; border-radius:8px; padding:7px 9px; font-size:11px; color:var(--sky); font-weight:700; }
+  .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+  .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:0.93em; }
+  .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
+  .feed-hdr { color:var(--sky); font-weight:800; font-size:0.95em; margin-bottom:4px; }
+  .lbl { color:var(--muted); font-weight:700; }
+  .snowtam { color:#fde047; margin-top:4px; }
+</style></head><body>
+  <div class="topbar">
+    <div class="title">AS_ICE</div>
+    <div class="status" id="status">Loading...</div>
+    <div style="display:flex;gap:5px;flex-shrink:0;">
+      <button class="btn mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits: GA vs Commercial">GA</button>
+      <button class="btn" onclick="changeZoom(-0.1)">A-</button>
+      <button class="btn" onclick="changeZoom(0.1)">A+</button>
+    </div>
+  </div>
+  <div class="route-row">
+    <div class="field-grp">
+      <label class="field-lbl" for="depInp">DEP</label>
+      <input id="depInp" value="BIKF" maxlength="4" />
+    </div>
+    <div class="field-grp">
+      <label class="field-lbl" for="destInp">DEST</label>
+      <input id="destInp" value="BIRK" maxlength="4" />
+    </div>
+    <div class="field-grp">
+      <label class="field-lbl" for="altInp">ALT</label>
+      <input id="altInp" value="BIAR" placeholder="----" maxlength="4" />
+    </div>
+    <div class="field-grp">
+      <label class="field-lbl" for="alt2Inp">ALT 2</label>
+      <input id="alt2Inp" value="BIEG" placeholder="----" maxlength="4" />
+    </div>
+    <button class="btn" onclick="safeLoadData()">Go</button>
+  </div>
+  <div class="fav-row">
+    <button class="fav-btn" id="qBtn0" onclick="selectSingleSlot(0)">BIKF</button>
+    <button class="fav-btn" id="qBtn1" onclick="selectSingleSlot(1)">BIRK</button>
+    <button class="fav-btn" id="qBtn2" onclick="selectSingleSlot(2)">BIAR</button>
+    <button class="fav-btn" id="qBtn3" onclick="selectSingleSlot(3)">BIEG</button>
+    <button class="fav-btn" id="qBtnAll" style="flex:0 0 46px;" onclick="toggleAllSlots()">ALL</button>
+  </div>
+  <div class="sticky-hdr">
+    <div class="wind-row">
+      <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
+      <div class="sticky-zoom" id="stickyZoom">
+        <button class="btn" onclick="changeZoom(-0.1)">A-</button>
+        <button class="btn" onclick="changeZoom(0.1)">A+</button>
+      </div>
+    </div>
+  </div>
+  <div class="rwy-grid" id="rwyGrid"></div>
+  <div class="quick-links" id="quickLinks"></div>
+  <div id="feedArea"></div>
+  <div class="disclaimer" style="margin-top:14px; margin-bottom:0;">
+  <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
+  </div>
+
+  <!-- Wind Rose History Modal -->
+  <div class="rose-backdrop" id="roseModal" onclick="if(event.target===this) closeWindRose()">
+    <div class="rose-modal">
+      <div class="rose-hdr">
+        <div>
+          <div class="rose-title" id="roseTitle">BIKF — WIND ROSE</div>
+          <div class="rose-sub" id="roseSub">Loading wind history...</div>
+        </div>
+        <button class="rose-close" onclick="closeWindRose()" aria-label="Close">✕</button>
+      </div>
+      <div class="tf-row">
+        <button class="tf-btn" id="tf15" onclick="setRoseMins(15)">15M</button>
+        <button class="tf-btn" id="tf30" onclick="setRoseMins(30)">30M</button>
+        <button class="tf-btn active" id="tf60" onclick="setRoseMins(60)">60M</button>
+      </div>
+      <div class="rose-canvas">
+        <svg id="roseSvg" width="248" height="248" viewBox="-130 -130 260 260"></svg>
+      </div>
+      <div class="rose-legend">
+        <span class="leg-item"><i class="leg-dot" style="background:#38bdf8"></i>&lt;10kt</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#4ade80"></i>10–19</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#facc15"></i>20–29</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#f87171"></i>30+kt</span>
+      </div>
+      <div class="rose-canvas" style="padding:6px 8px; margin-bottom:8px;">
+        <svg id="sparkSvg" width="100%" height="62" viewBox="0 0 320 62" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="rose-stats" id="roseStats">
+        <span>PREV: --</span>
+        <span>MAX: --</span>
+        <span>OBS: 0</span>
+      </div>
+    </div>
+  </div>
+  <script>
+  let state = {
+    viewMode: "SINGLE",
+    activeSlot: 1,
+    aircraftMode: localStorage.getItem("iceland_dsp_mode") || "GA",
+    data: null,
+    countdown: 15,
+    isFetching: false,
+    zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0"),
+    localWindHist: {},
+    roseCtx: { icao: "", rwyName: "", hdg: 0, mins: 60 }
+  };
+
+  try {
+    const savedHist = localStorage.getItem("iceland_dsp_windhist");
+    if (savedHist) state.localWindHist = JSON.parse(savedHist);
+  } catch (e) {}
+
+  function recordLocalWind(data) {
+    if (!data || !data.awos_map) return;
+    const now = Date.now();
+    const cutoff = now - 65 * 60 * 1000;
+    Object.entries(data.awos_map).forEach(([icao, info]) => {
+      if (!state.localWindHist[icao]) state.localWindHist[icao] = {};
+      const buckets = { DEFAULT: info.default, ...(info.runways || {}) };
+      Object.entries(buckets).forEach(([k, sensor]) => {
+        if (!sensor) return;
+        const arr = state.localWindHist[icao][k] || [];
+        if (!arr.length || (now - arr[arr.length - 1].ts) >= 12000) {
+          arr.push({ ts: now, wdir: sensor.wdir, wspd: sensor.wspd || 0, wgst: sensor.wgst || null });
+        }
+        state.localWindHist[icao][k] = arr.filter(s => s.ts >= cutoff);
+      });
+    });
+    try { localStorage.setItem("iceland_dsp_windhist", JSON.stringify(state.localWindHist)); } catch (e) {}
+  }
+
+  function applyZoom() {
+    document.body.style.fontSize = (15 * state.zoom) + "px";
+    try { localStorage.setItem("iceland_dsp_zoom", String(state.zoom)); } catch (e) {}
+  }
+  function changeZoom(delta) {
+    state.zoom = Math.min(1.35, Math.max(0.8, Math.round((state.zoom + delta) * 10) / 10));
+    applyZoom();
+  }
+  applyZoom();
+
+  function updateModeBtn() {
+    const btn = document.getElementById("modeBtn");
+    if (!btn) return;
+    btn.textContent = state.aircraftMode;
+    btn.classList.toggle("comm", state.aircraftMode === "COMM");
+  }
+
+  function toggleAircraftMode() {
+    state.aircraftMode = state.aircraftMode === "GA" ? "COMM" : "GA";
+    try { localStorage.setItem("iceland_dsp_mode", state.aircraftMode); } catch (e) {}
+    updateModeBtn();
+    render();
+  }
+  updateModeBtn();
+
+  function getCrosswindLimits() {
+    return state.aircraftMode === "COMM"
+      ? { cautionXw: 25, maxXw: 35 }
+      : { cautionXw: 15, maxXw: 20 };
+  }
+
+  function getFavoredBadge(xw, rwyccMin) {
+    const { cautionXw, maxXw } = getCrosswindLimits();
+    if (xw > maxXw || rwyccMin <= 2) {
+      return { text: "LIMITS CAUTION", cls: "warning" };
+    }
+    if (xw > cautionXw || rwyccMin === 3) {
+      return { text: "FAVORED • CAUTION", cls: "caution" };
+    }
+    return { text: "FAVORED RWY", cls: "" };
+  }
+
+  const earthHost = ["earth", "nullschool", "net"].join(".");
+  const frHost = ["flightradar24", "com"].join(".");
+  const links = [
+    ["Flugplan.is", "https://flugplan.is"],
+    ["Veður.is Spá", "https://vedur.is"],
+    ["Earth Nullschool", "https://" + earthHost + "/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
+    ["FlightRadar24", "https://" + frHost],
+  ];
+  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank" rel="noopener noreferrer">${l}</a>`).join("");
+
+  function minRwyCode(c) {
+    if (!c) return 6;
+    const nums = c.split("/").map(Number).filter(n => !isNaN(n));
+    return nums.length ? Math.min(...nums) : 6;
+  }
+
+  function codeColor(c) {
+    if (!c) return "var(--muted)";
+    const min = minRwyCode(c);
+    return min <= 3 ? "var(--red)" : (min === 4 ? "var(--amber)" : "var(--green)");
+  }
+
+  function updateStatusBar() {
+    if (!state.data) return;
+    const st = document.getElementById("status");
+    if (!st) return;
+
+    const tsMs = state.data.timestamp_ms;
+    const ageMins = typeof tsMs === "number" ? Math.max(0, Math.floor((Date.now() - tsMs) / 60000)) : 0;
+
+    st.classList.remove("aging", "stale");
+    if (ageMins < 10) {
+      st.innerHTML = `🟢 Updated<br>${state.data.timestamp}`;
+    } else if (ageMins < 30) {
+      st.classList.add("aging");
+      st.innerHTML = `🟡 ${ageMins}m old<br>${state.data.timestamp}`;
+    } else {
+      st.classList.add("stale");
+      st.innerHTML = `🔴 STALE (${ageMins}m)<br>${state.data.timestamp}`;
+    }
+  }
+
+  let lastInputs = ["BIKF", "BIRK", "BIAR", "BIEG"];
+
+  function getSlotCodes() {
+    return [
+      document.getElementById("depInp").value.toUpperCase().trim(),
+      document.getElementById("destInp").value.toUpperCase().trim(),
+      document.getElementById("altInp").value.toUpperCase().trim(),
+      document.getElementById("alt2Inp").value.toUpperCase().trim(),
+    ];
+  }
+
+  function selectSingleSlot(idx) {
+    const slots = getSlotCodes();
+    const code = slots[idx];
+    if (!code || code.length !== 4 || !state.data || !state.data.airports.includes(code)) return;
+
+    state.viewMode = "SINGLE";
+    state.activeSlot = idx;
+    render();
+  }
+
+  function toggleAllSlots() {
+    if (!state.data) return;
+    const slots = getSlotCodes();
+    const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
+    if (!validIndices.length) return;
+
+    if (state.viewMode === "ALL") {
+      state.viewMode = "SINGLE";
+      state.activeSlot = validIndices.includes(1) ? 1 : validIndices[0];
+    } else {
+      state.viewMode = "ALL";
+    }
+    render();
+  }
+
+  async function loadData() {
+    const slots = getSlotCodes();
+    const dep = slots[0] || "BIKF";
+    const dest = slots[1] || "BIRK";
+    const extras = [slots[2], slots[3]].filter(c => c.length === 4).join(" ");
+
+    if (state.viewMode === "SINGLE") {
+      for (let i = 0; i < 4; i++) {
+        if (slots[i].length === 4 && slots[i] !== lastInputs[i]) {
+          state.activeSlot = i;
+          break;
+        }
+      }
+    }
+    lastInputs = [...slots];
+
+    const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
+    state.data = await resp.json();
+    if (!state.data.timestamp_ms) state.data.timestamp_ms = Date.now();
+    recordLocalWind(state.data);
+
+    const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
+    if (!validIndices.includes(state.activeSlot)) {
+      state.activeSlot = validIndices.includes(1) ? 1 : (validIndices[0] || 0);
+    }
+    render();
+  }
+
+  function evaluateRunway(icao, rwyName, hdg) {
+    const d = state.data;
+    const awos = (d.awos_map || {})[icao];
+    const metar = (d.metar_map || {})[icao];
+    const snow = (d.snowtam_map || {})[icao];
+    const base = awos && (awos.default || Object.values(awos.runways || {})[0]);
+    const rs = (awos && awos.runways && awos.runways[rwyName]) ? awos.runways[rwyName] : base;
+
+    const rd = rs ? rs.wdir : (metar ? metar.wdir : null);
+    const wsp = rs ? rs.wspd : (metar ? (metar.wspd || 0) : 0);
+    const wgs = rs ? rs.wgst : (metar ? metar.wgst : null);
+    const eff = wgs || wsp;
+
+    let hw = 0, xw = 0;
+    if (typeof rd === "number" && eff > 0) {
+      const rad = (rd - hdg) * Math.PI / 180;
+      hw = Math.round(eff * Math.cos(rad));
+      xw = Math.round(Math.abs(eff * Math.sin(rad)));
+    }
+
+    const cond = snow && snow.runways ? snow.runways[rwyName] : null;
+    const rwyccMin = cond ? minRwyCode(cond.codes) : 6;
+
+    const tailwindPenalty = hw < 0 ? Math.abs(hw) * 25 : 0;
+    const score = (rwyccMin * 1000) - tailwindPenalty - (xw * 4) + hw;
+
+    return { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin, score };
+  }
+
+  function buildRunwayCard(ev, showFavoredBadge) {
+    const { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin } = ev;
+    const { cautionXw, maxXw } = getCrosswindLimits();
+    const xwCol = xw > maxXw ? "var(--red)" : (xw > cautionXw ? "var(--amber)" : "var(--green)");
+    const dialCol = (xw > maxXw || hw <= -10) ? "var(--red)" : ((xw > cautionXw || hw <= -7) ? "var(--amber)" : "var(--green)");
+    const wLine = (rd === "CALM" || wsp === 0) ? "CALM" : `${String(rd).padStart(3, "0")}°/${wsp}${wgs ? "G" + wgs : ""}kt`;
+
+    const tVal = (rs && rs.tempAir != null) ? rs.tempAir : (metar && metar.temp != null ? Math.round(metar.temp) : null);
+    const dpVal = (metar && metar.dewp != null) ? Math.round(metar.dewp) : null;
+    const qnhVal = (metar && metar.altim != null) ? Math.round(metar.altim) : null;
+
+    const line1Parts = [];
+    if (tVal != null || dpVal != null) {
+      line1Parts.push(`T/DP ${tVal != null ? tVal : "--"}/${dpVal != null ? dpVal : "--"}°`);
+    }
+    if (rs && rs.tempSurface != null) {
+      line1Parts.push(`<span style="color:${rs.tempSurface <= 0 ? "var(--sky)" : "#cbd5e1"}">Sfc ${rs.tempSurface}°</span>`);
+    }
+    const qnhStr = qnhVal != null ? `QNH ${qnhVal}` : "";
+    const tempTxt = line1Parts.length
+      ? `${line1Parts.join(" | ")}${qnhStr ? `<br>${qnhStr}` : ""}`
+      : (qnhStr || "T/DP: N/A");
+
+    const condHtml = cond
+      ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>`
+      : (icao.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
+    const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
+    const arrowSvg = (typeof rd === "number" && wsp > 0)
+      ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>`
+      : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`;
+    const dialHtml = `<button type="button" class="wind-dial" onclick="openWindRose('${icao}','${rwyName}',${hdg})" aria-label="Wind rose history"><span class="n-lbl">RWY</span><svg width="42" height="42" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${arrowSvg}</svg></button>`;
+
+    let badgeHtml = "";
+    if (showFavoredBadge) {
+      const badge = getFavoredBadge(xw, rwyccMin);
+      badgeHtml = `<div class="best-tag ${badge.cls}">${badge.text}</div>`;
+    }
+
+    const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
+
+    const card = document.createElement("div");
+    card.className = "rwy-card";
+    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-icao">${icao}</span></div>`;
+    return card;
+  }
+
+  function formatWindSummary(icao) {
+    const d = state.data;
+    const awos = (d.awos_map || {})[icao];
+    const metar = (d.metar_map || {})[icao];
+    const base = awos && (awos.default || Object.values(awos.runways || {})[0]);
+    const wd = base ? base.wdir : (metar ? metar.wdir : null);
+    const ws = base ? base.wspd : (metar ? (metar.wspd || 0) : 0);
+    const wg = base ? base.wgst : (metar ? metar.wgst : null);
+    const wTxt = (wd === "CALM" || ws === 0) ? "CALM" : `${typeof wd === "number" ? String(wd).padStart(3, "0") + "°" : (wd || "VRB")}/${ws}${wg ? "G" + wg : ""}kt`;
+    return { wTxt, isAwos: Boolean(base) };
+  }
+
+  function render() {
+    const d = state.data;
+    if (!d) return;
+    const slots = getSlotCodes();
+    const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4);
+    const isAll = state.viewMode === "ALL" && validIndices.length > 1;
+
+    slots.forEach((code, i) => {
+      const b = document.getElementById("qBtn" + i);
+      if (!b) return;
+      b.textContent = code || "----";
+      b.disabled = code.length !== 4;
+      const isLit = code.length === 4 && (isAll || state.activeSlot === i);
+      b.classList.toggle("active-ap", isLit);
+    });
+
+    const allBtn = document.getElementById("qBtnAll");
+    if (allBtn) {
+      allBtn.disabled = validIndices.length <= 1;
+      allBtn.classList.toggle("active-ap", isAll);
+    }
+
+    const grid = document.getElementById("rwyGrid");
+    grid.innerHTML = "";
+
+    if (!isAll) {
+      const t = slots[state.activeSlot] || d.dest;
+      const { wTxt, isAwos } = formatWindSummary(t);
+      document.getElementById("windBanner").innerHTML = `${t}: ${wTxt} ${isAwos ? "[ISAVIA AWOS]" : "[METAR]"}`;
+      const rwys = (d.runway_cache || {})[t] || [];
+      rwys.forEach(([rwyName, hdg]) => {
+        const ev = evaluateRunway(t, rwyName, hdg);
+        grid.appendChild(buildRunwayCard(ev, false));
+      });
+    } else {
+      const activeCodes = validIndices.map(i => slots[i]);
+      const bannerParts = activeCodes.map(icao => {
+        const { wTxt } = formatWindSummary(icao);
+        return `${icao} ${wTxt}`;
+      });
+      document.getElementById("windBanner").innerHTML = bannerParts.join(" &nbsp;|&nbsp; ");
+
+      activeCodes.forEach(icao => {
+        const rwys = (d.runway_cache || {})[icao] || [];
+        if (!rwys.length) return;
+        const evaluated = rwys.map(([rwyName, hdg]) => evaluateRunway(icao, rwyName, hdg));
+        evaluated.sort((a, b) => b.score - a.score);
+        grid.appendChild(buildRunwayCard(evaluated[0], true));
+      });
+    }
+
+    const feed = document.getElementById("feedArea");
+    feed.innerHTML = "";
+    d.airports.forEach(icao => {
+      const m = ((d.metar_map || {})[icao] || {}).rawOb || "No METAR";
+      const tf = ((d.taf_map || {})[icao] || {}).rawTAF || "No TAF";
+      const s = ((d.snowtam_map || {})[icao] || {}).raw || "";
+      const div = document.createElement("div");
+      div.className = "feed-card";
+      div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s ? `<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>` : ""}`;
+      feed.appendChild(div);
+    });
+    updateStatusBar();
+  }
+  function openWindRose(icao, rwyName, hdg) {
+    state.roseCtx = { icao, rwyName, hdg, mins: state.roseCtx.mins || 60 };
+    document.getElementById("roseModal").classList.add("open");
+    updateRoseTfButtons();
+    loadAndRenderWindRose();
+  }
+
+  function closeWindRose() {
+    document.getElementById("roseModal").classList.remove("open");
+  }
+
+  function setRoseMins(mins) {
+    state.roseCtx.mins = mins;
+    updateRoseTfButtons();
+    loadAndRenderWindRose();
+  }
+
+  function updateRoseTfButtons() {
+    [15, 30, 60].forEach(m => {
+      const el = document.getElementById("tf" + m);
+      if (el) el.classList.toggle("active", state.roseCtx.mins === m);
+    });
+  }
+
+  async function loadAndRenderWindRose() {
+    const { icao, rwyName, hdg, mins } = state.roseCtx;
+    document.getElementById("roseTitle").textContent = `${icao} — ${rwyName} (${String(hdg).padStart(3, "0")}°)`;
+    document.getElementById("roseSub").textContent = `LAST ${mins} MIN • LOADING...`;
+
+    let samples = [];
+    let source = "ISAVIA AWOS";
+
+    try {
+      const resp = await fetch(`/api/windrose?icao=${icao}&rwy=${encodeURIComponent(rwyName)}&mins=${mins}`);
+      const res = await resp.json();
+      samples = res.samples || [];
+      source = res.source || source;
+    } catch (e) {}
+
+    const cutoff = Date.now() - mins * 60 * 1000;
+    const localAp = state.localWindHist[icao] || {};
+    const localArr = (localAp[rwyName] || localAp.DEFAULT || []).filter(s => s.ts >= cutoff);
+    if (localArr.length > samples.length) {
+      samples = localArr;
+    }
+
+    if (!samples.length && state.data) {
+      const ev = evaluateRunway(icao, rwyName, hdg);
+      if (typeof ev.rd === "number" || ev.wsp > 0) {
+        samples = [{ ts: Date.now(), wdir: ev.rd, wspd: ev.wsp, wgst: ev.wgs }];
+      }
+    }
+
+    document.getElementById("roseSub").textContent = `LAST ${mins} MIN • ${source}`;
+    renderRoseSvg(samples, rwyName, hdg);
+  }
+
+  function renderRoseSvg(samples, rwyName, hdg) {
+    const svg = document.getElementById("roseSvg");
+    const colors = ["#38bdf8", "#4ade80", "#facc15", "#f87171"];
+
+    const bins = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
+    let validDirCount = 0;
+    let maxGust = 0;
+    let maxXw = 0;
+
+    samples.forEach(s => {
+      const spd = s.wspd || 0;
+      const eff = s.wgst || spd;
+      if (eff > maxGust) maxGust = eff;
+
+      if (typeof s.wdir === "number" && spd > 0) {
+        validDirCount++;
+        const xw = Math.round(Math.abs(eff * Math.sin((s.wdir - hdg) * Math.PI / 180)));
+        if (xw > maxXw) maxXw = xw;
+
+        const sector = Math.round(((s.wdir % 360) + 360) % 360 / 22.5) % 16;
+        const bIdx = eff < 10 ? 0 : (eff < 20 ? 1 : (eff < 30 ? 2 : 3));
+        bins[sector][bIdx] += 1;
+      }
+    });
+
+    const maxBinTotal = Math.max(1, ...bins.map(b => b.reduce((a, c) => a + c, 0)));
+    const maxPct = Math.round((maxBinTotal / Math.max(1, validDirCount)) * 100);
+
+    let html = "";
+    [32, 64, 96].forEach((r, idx) => {
+      html += `<circle cx="0" cy="0" r="${r}" fill="none" stroke="#1e293b" stroke-width="1.2" />`;
+      const ringPct = Math.max(1, Math.round((maxPct * (idx + 1)) / 3));
+      html += `<text x="3" y="${-r + 10}" fill="#64748b" font-size="8.5" font-family="monospace">${ringPct}%</text>`;
+    });
+
+    html += `<line x1="-102" y1="0" x2="102" y2="0" stroke="#1e293b" stroke-width="1" />`;
+    html += `<line x1="0" y1="-102" x2="0" y2="102" stroke="#1e293b" stroke-width="1" />`;
+
+    [["N", 0, -108, "#38bdf8"], ["E", 110, 4, "#94a3b8"], ["S", 0, 116, "#94a3b8"], ["W", -110, 4, "#94a3b8"]].forEach(([txt, x, y, col]) => {
+      html += `<text x="${x}" y="${y}" text-anchor="middle" fill="${col}" font-weight="800" font-size="11" font-family="monospace">${txt}</text>`;
+    });
+
+    const halfSpan = 8.5 * Math.PI / 180;
+    const maxRadiusSpan = 88;
+    bins.forEach((buckets, sIdx) => {
+      const total = buckets.reduce((a, c) => a + c, 0);
+      if (total <= 0) return;
+      const deg = sIdx * 22.5;
+      const centerRad = (deg - 90) * Math.PI / 180;
+      const a1 = centerRad - halfSpan;
+      const a2 = centerRad + halfSpan;
+      let r0 = 8;
+
+      buckets.forEach((count, bIdx) => {
+        if (count <= 0) return;
+        const dr = (count / maxBinTotal) * maxRadiusSpan;
+        const r1 = r0 + dr;
+        const x1 = (r0 * Math.cos(a1)).toFixed(1), y1 = (r0 * Math.sin(a1)).toFixed(1);
+        const x2 = (r1 * Math.cos(a1)).toFixed(1), y2 = (r1 * Math.sin(a1)).toFixed(1);
+        const x3 = (r1 * Math.cos(a2)).toFixed(1), y3 = (r1 * Math.sin(a2)).toFixed(1);
+        const x4 = (r0 * Math.cos(a2)).toFixed(1), y4 = (r0 * Math.sin(a2)).toFixed(1);
+        html += `<path d="M ${x1} ${y1} L ${x2} ${y2} A ${r1} ${r1} 0 0 1 ${x3} ${y3} L ${x4} ${y4} A ${r0} ${r0} 0 0 0 ${x1} ${y1} Z" fill="${colors[bIdx]}" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.8" />`;
+        r0 = r1;
+      });
+    });
+
+    const rwyNumStr = rwyName.replace(/^RWY\s+/i, "");
+    const oppNum = ((parseInt(rwyNumStr, 10) + 18) % 36) || 36;
+    const oppSide = rwyNumStr.endsWith("L") ? "R" : (rwyNumStr.endsWith("R") ? "L" : (rwyNumStr.endsWith("C") ? "C" : ""));
+    const oppStr = String(oppNum).padStart(2, "0") + oppSide;
+
+    html += `<g transform="rotate(${hdg})">`;
+    html += `<line x1="0" y1="-86" x2="0" y2="86" stroke="#f8fafc" stroke-width="2" stroke-dasharray="5,4" opacity="0.85" />`;
+    html += `<g transform="translate(0,-91.5) rotate(${-hdg})">`;
+    html += `<rect x="-13" y="-6.5" width="26" height="13" rx="3" fill="#0f172a" stroke="#f8fafc" stroke-width="1" />`;
+    html += `<text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-weight="800" font-family="monospace">${oppStr}</text>`;
+    html += `</g>`;
+    html += `<g transform="translate(0,91.5) rotate(${-hdg})">`;
+    html += `<rect x="-13" y="-6.5" width="26" height="13" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" />`;
+    html += `<text x="0" y="3" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800" font-family="monospace">${rwyNumStr}</text>`;
+    html += `</g>`;
+    html += `</g>`;
+
+    html += `<circle cx="0" cy="0" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5" />`;
+    svg.innerHTML = html;
+
+    let prevTxt = "CALM";
+    if (validDirCount > 0) {
+      let bestSector = 0;
+      bins.forEach((b, idx) => {
+        if (b.reduce((a, c) => a + c, 0) > bins[bestSector].reduce((a, c) => a + c, 0)) bestSector = idx;
+      });
+      prevTxt = `${String(Math.round(bestSector * 22.5)).padStart(3, "0")}°`;
+    }
+    document.getElementById("roseStats").innerHTML =
+      `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW MAX: ${maxXw}kt</span><span>N=${samples.length}</span>`;
+
+    renderSpeedSparkline(samples);
+  }
+
+  function renderSpeedSparkline(samples) {
+    const svg = document.getElementById("sparkSvg");
+    if (!svg) return;
+    if (!samples || !samples.length) {
+      svg.innerHTML = `<text x="160" y="35" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">NO SPEED DATA</text>`;
+      return;
+    }
+
+    const sorted = [...samples].sort((a, b) => a.ts - b.ts);
+    const maxVal = Math.max(15, ...sorted.map(s => Math.max(s.wspd || 0, s.wgst || 0)));
+    const padL = 26, padR = 8, padT = 12, padB = 12;
+    const w = 320 - padL - padR;
+    const h = 62 - padT - padB;
+
+    const minTs = sorted[0].ts;
+    const maxTs = sorted[sorted.length - 1].ts;
+    const spanTs = Math.max(1, maxTs - minTs);
+
+    const getX = (ts, idx) => sorted.length === 1 ? padL + w / 2 : padL + ((ts - minTs) / spanTs) * w;
+    const getY = (kt) => padT + h - (Math.min(maxVal, Math.max(0, kt)) / maxVal) * h;
+
+    let sHtml = "";
+    [maxVal, Math.round(maxVal / 2)].forEach(val => {
+      const y = getY(val).toFixed(1);
+      sHtml += `<line x1="${padL}" y1="${y}" x2="${320 - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
+      sHtml += `<text x="${padL - 4}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">${val}</text>`;
+    });
+
+    sHtml += `<text x="${padL}" y="8" fill="#38bdf8" font-size="8" font-weight="800" font-family="monospace">MEAN KT</text>`;
+    sHtml += `<text x="${padL + 46}" y="8" fill="#facc15" font-size="8" font-weight="800" font-family="monospace">• GUST KT</text>`;
+    sHtml += `<text x="${320 - padR}" y="8" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">OLD → NOW</text>`;
+
+    const spdPts = sorted.map((s, i) => `${getX(s.ts, i).toFixed(1)},${getY(s.wspd || 0).toFixed(1)}`);
+    if (spdPts.length > 1) {
+      const firstX = getX(sorted[0].ts, 0).toFixed(1);
+      const lastX = getX(sorted[sorted.length - 1].ts, sorted.length - 1).toFixed(1);
+      const baseY = (padT + h).toFixed(1);
+      sHtml += `<polygon points="${firstX},${baseY} ${spdPts.join(" ")} ${lastX},${baseY}" fill="#38bdf8" fill-opacity="0.14" />`;
+      sHtml += `<polyline points="${spdPts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round" />`;
+    } else {
+      const [cx, cy] = spdPts[0].split(",");
+      sHtml += `<circle cx="${cx}" cy="${cy}" r="3" fill="#38bdf8" />`;
+    }
+
+    const gustPts = [];
+    sorted.forEach((s, i) => {
+      if (s.wgst != null && s.wgst > (s.wspd || 0)) {
+        const gx = getX(s.ts, i).toFixed(1);
+        const gy = getY(s.wgst).toFixed(1);
+        gustPts.push(`${gx},${gy}`);
+        const gCol = s.wgst >= 30 ? "#f87171" : "#facc15";
+        sHtml += `<circle cx="${gx}" cy="${gy}" r="2.2" fill="${gCol}" />`;
+      }
+    });
+    if (gustPts.length > 1) {
+      sHtml += `<polyline points="${gustPts.join(" ")}" fill="none" stroke="#facc15" stroke-width="1.2" stroke-dasharray="3,2" opacity="0.85" />`;
+    }
+
+    svg.innerHTML = sHtml;
+  }
+  try {
+    const saved = localStorage.getItem("iceland_dsp_cache");
+    if (saved) { state.data = JSON.parse(saved); render(); }
+  } catch (e) {}
+
+  async function safeLoadData() {
+    const st = document.getElementById("status");
+    state.isFetching = true;
+    if (st && !state.data) {
+      st.classList.remove("aging", "stale");
+      st.innerHTML = "Loading<br>AWOS...";
+    }
+    try {
+      await loadData();
+      state.isFetching = false;
+      if (state.data) {
+        try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
+        updateStatusBar();
+        if (document.getElementById("roseModal").classList.contains("open")) {
+          loadAndRenderWindRose();
+        }
+      }
+    } catch (err) {
+      state.isFetching = false;
+      if (state.data) {
+        updateStatusBar();
+      } else if (st) {
+        st.innerHTML = "Waking server<br>(~15s)...";
+      }
+    }
+  }
+
+  safeLoadData();
+
+  function resumeApp() {
+    if (state.data) render();
+    state.countdown = 15;
+    safeLoadData();
+  }
+
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resumeApp(); });
+  window.addEventListener("pageshow", resumeApp);
+  window.addEventListener("focus", resumeApp);
+
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    state.countdown -= 1;
+    if (state.countdown <= 0) {
+      state.countdown = 15;
+      safeLoadData();
+    } else if (state.data) {
+      updateStatusBar();
+    }
+  }, 1000);
+
+  window.addEventListener("scroll", () => {
+    const grid = document.getElementById("rwyGrid");
+    const sz = document.getElementById("stickyZoom");
+    if (grid && sz) {
+      sz.classList.toggle("show", grid.getBoundingClientRect().bottom < 70);
+    }
+  }, { passive: true });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+</script></body></html>
+"""
+
+SW_JS = """
+const CACHE_NAME = "iceland-dispatch-v28";
+self.addEventListener("install", e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(self.clients.claim());
+});
+self.addEventListener("fetch", e => {
+  const url = new URL(e.request.url);
+  if (url.pathname === "/api/briefing") {
+    e.respondWith(
+      fetch(e.request).then(res => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  if (url.pathname === "/api/windrose") {
+    e.respondWith(fetch(e.request));
+    return;
+  }
+  e.respondWith(
+    caches.match(e.request).then(cached => {
+      const net = fetch(e.request).then(res => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+        return res;
+      }).catch(() => cached);
+      return cached || net;
+    })
+  );
+});
+"""
+
+
+def make_icon_png(size=512):
+    rows = []
+    cx = cy = size / 2.0
+    r_outer = size * 0.42
+    r_inner = size * 0.39
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            dx, dy = x - cx, y - cy
+            dist = (dx * dx + dy * dy) ** 0.5
+            r, g, b = 15, 23, 42
+            if r_inner <= dist <= r_outer:
+                r, g, b = 56, 189, 248
+            nx, ny = dx / size, dy / size
+            in_fuselage = abs(nx) <= 0.032 and -0.26 <= ny <= 0.25
+            in_wings = abs(nx) <= 0.26 and (-0.04 + abs(nx) * 0.28) <= ny <= (0.04 + abs(nx) * 0.18)
+            in_tail = abs(nx) <= 0.10 and (0.17 + abs(nx) * 0.35) <= ny <= (0.23 + abs(nx) * 0.25)
+            if in_fuselage or in_wings or in_tail:
+                r, g, b = 248, 250, 252
+            row.extend((r, g, b, 255))
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+ICON_PNG = make_icon_png(512)
+
+MANIFEST_JSON = json.dumps({
+    "name": "Iceland Pilot Dispatch",
+    "short_name": "Iceland Dispatch",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "launch_handler": {"client_mode": "navigate-existing"},
+    "background_color": "#0f172a",
+    "theme_color": "#0f172a",
+    "icons": [
+        {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    ],
+})
+
+
+class MobileHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/icon.png":
+            body = ICON_PNG
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/sw.js":
+            body = SW_JS.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/manifest.json":
+            body = MANIFEST_JSON.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json")
+            self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/api/windrose":
+            qs = urllib.parse.parse_qs(parsed.query)
+            icao = qs.get("icao", ["BIKF"])[0].upper().strip()
+            rwy = qs.get("rwy", [""])[0].upper().strip()
+            try:
+                mins = int(qs.get("mins", ["60"])[0])
+                mins = mins if mins in (15, 30, 60) else 60
+            except ValueError:
+                mins = 60
+            data = get_wind_history(icao, rwy, mins)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(data).encode("utf-8"))
+        elif parsed.path == "/api/briefing":
+            qs = urllib.parse.parse_qs(parsed.query)
+            data = build_briefing(
+                qs.get("dep", ["BIKF"])[0],
+                qs.get("dest", ["BIRK"])[0],
+                [x for x in re.split(r"[\s,]+", qs.get("extras", ["BIAR BIEG"])[0]) if x],
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(data).encode("utf-8"))
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(MOBILE_HTML.encode("utf-8"))
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    threading.Thread(target=background_awos_loop, daemon=True).start()
+    port = int(os.environ.get("PORT", 8080))
+    ThreadingHTTPServer(("0.0.0.0", port), MobileHandler).serve_forever()
+
