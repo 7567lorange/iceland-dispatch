@@ -584,7 +584,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["Earth Nullschool", "https://" + earthHost + "/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
     ["FlightRadar24", "https://" + frHost],
   ];
-  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_top">${l}</a>`).join("");
+document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank" rel="noopener noreferrer">${l}</a>`).join("");
 
   function minRwyCode(c) {
     if (!c) return 6;
@@ -1122,7 +1122,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v25";
+const CACHE_NAME = "iceland-dispatch-v26";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
