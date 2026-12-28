@@ -521,6 +521,9 @@ MOBILE_HTML = """<!DOCTYPE html>
         <span class="leg-item"><i class="leg-dot" style="background:#facc15"></i>20–29</span>
         <span class="leg-item"><i class="leg-dot" style="background:#f87171"></i>30+kt</span>
       </div>
+      <div class="rose-canvas" style="padding:6px 8px; margin-bottom:8px;">
+        <svg id="sparkSvg" width="100%" height="62" viewBox="0 0 320 62" preserveAspectRatio="none"></svg>
+      </div>
       <div class="rose-stats" id="roseStats">
         <span>PREV: --</span>
         <span>MAX: --</span>
@@ -955,12 +958,17 @@ MOBILE_HTML = """<!DOCTYPE html>
     const oppSide = rwyNumStr.endsWith("L") ? "R" : (rwyNumStr.endsWith("R") ? "L" : (rwyNumStr.endsWith("C") ? "C" : ""));
     const oppStr = String(oppNum).padStart(2, "0") + oppSide;
 
+    // Counter-rotate each badge around its own center so numbers stay upright on any heading
     html += `<g transform="rotate(${hdg})">`;
     html += `<line x1="0" y1="-86" x2="0" y2="86" stroke="#f8fafc" stroke-width="2" stroke-dasharray="5,4" opacity="0.85" />`;
-    html += `<rect x="-13" y="-98" width="26" height="13" rx="3" fill="#0f172a" stroke="#f8fafc" stroke-width="1" />`;
-    html += `<text x="0" y="-88" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-weight="800" font-family="monospace">${oppStr}</text>`;
-    html += `<rect x="-13" y="85" width="26" height="13" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" />`;
-    html += `<text x="0" y="95" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800" font-family="monospace">${rwyNumStr}</text>`;
+    html += `<g transform="translate(0,-91.5) rotate(${-hdg})">`;
+    html += `<rect x="-13" y="-6.5" width="26" height="13" rx="3" fill="#0f172a" stroke="#f8fafc" stroke-width="1" />`;
+    html += `<text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-weight="800" font-family="monospace">${oppStr}</text>`;
+    html += `</g>`;
+    html += `<g transform="translate(0,91.5) rotate(${-hdg})">`;
+    html += `<rect x="-13" y="-6.5" width="26" height="13" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" />`;
+    html += `<text x="0" y="3" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800" font-family="monospace">${rwyNumStr}</text>`;
+    html += `</g>`;
     html += `</g>`;
 
     html += `<circle cx="0" cy="0" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5" />`;
@@ -976,6 +984,73 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
     document.getElementById("roseStats").innerHTML =
       `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW MAX: ${maxXw}kt</span><span>N=${samples.length}</span>`;
+
+    renderSpeedSparkline(samples);
+  }
+
+  function renderSpeedSparkline(samples) {
+    const svg = document.getElementById("sparkSvg");
+    if (!svg) return;
+    if (!samples || !samples.length) {
+      svg.innerHTML = `<text x="160" y="35" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">NO SPEED DATA</text>`;
+      return;
+    }
+
+    const sorted = [...samples].sort((a, b) => a.ts - b.ts);
+    const maxVal = Math.max(15, ...sorted.map(s => Math.max(s.wspd || 0, s.wgst || 0)));
+    const padL = 26, padR = 8, padT = 12, padB = 12;
+    const w = 320 - padL - padR;
+    const h = 62 - padT - padB;
+
+    const minTs = sorted[0].ts;
+    const maxTs = sorted[sorted.length - 1].ts;
+    const spanTs = Math.max(1, maxTs - minTs);
+
+    const getX = (ts, idx) => sorted.length === 1 ? padL + w / 2 : padL + ((ts - minTs) / spanTs) * w;
+    const getY = (kt) => padT + h - (Math.min(maxVal, Math.max(0, kt)) / maxVal) * h;
+
+    let sHtml = "";
+    // Top & mid horizontal grid lines
+    [maxVal, Math.round(maxVal / 2)].forEach(val => {
+      const y = getY(val).toFixed(1);
+      sHtml += `<line x1="${padL}" y1="${y}" x2="${320 - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
+      sHtml += `<text x="${padL - 4}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">${val}</text>`;
+    });
+
+    // Header labels inside sparkline
+    sHtml += `<text x="${padL}" y="8" fill="#38bdf8" font-size="8" font-weight="800" font-family="monospace">MEAN KT</text>`;
+    sHtml += `<text x="${padL + 46}" y="8" fill="#facc15" font-size="8" font-weight="800" font-family="monospace">• GUST KT</text>`;
+    sHtml += `<text x="${320 - padR}" y="8" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">OLD → NOW</text>`;
+
+    // Mean wind speed line + soft fill
+    const spdPts = sorted.map((s, i) => `${getX(s.ts, i).toFixed(1)},${getY(s.wspd || 0).toFixed(1)}`);
+    if (spdPts.length > 1) {
+      const firstX = getX(sorted[0].ts, 0).toFixed(1);
+      const lastX = getX(sorted[sorted.length - 1].ts, sorted.length - 1).toFixed(1);
+      const baseY = (padT + h).toFixed(1);
+      sHtml += `<polygon points="${firstX},${baseY} ${spdPts.join(" ")} ${lastX},${baseY}" fill="#38bdf8" fill-opacity="0.14" />`;
+      sHtml += `<polyline points="${spdPts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round" />`;
+    } else {
+      const [cx, cy] = spdPts[0].split(",");
+      sHtml += `<circle cx="${cx}" cy="${cy}" r="3" fill="#38bdf8" />`;
+    }
+
+    // Gust markers & dashed gust envelope
+    const gustPts = [];
+    sorted.forEach((s, i) => {
+      if (s.wgst != null && s.wgst > (s.wspd || 0)) {
+        const gx = getX(s.ts, i).toFixed(1);
+        const gy = getY(s.wgst).toFixed(1);
+        gustPts.push(`${gx},${gy}`);
+        const gCol = s.wgst >= 30 ? "#f87171" : "#facc15";
+        sHtml += `<circle cx="${gx}" cy="${gy}" r="2.2" fill="${gCol}" />`;
+      }
+    });
+    if (gustPts.length > 1) {
+      sHtml += `<polyline points="${gustPts.join(" ")}" fill="none" stroke="#facc15" stroke-width="1.2" stroke-dasharray="3,2" opacity="0.85" />`;
+    }
+
+    svg.innerHTML = sHtml;
   }
   try {
     const saved = localStorage.getItem("iceland_dsp_cache");
@@ -1047,7 +1122,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v24";
+const CACHE_NAME = "iceland-dispatch-v25";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
