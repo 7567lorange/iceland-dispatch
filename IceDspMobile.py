@@ -406,8 +406,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-footer { display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:6px; font-size:0.75em; font-weight:800; }
   .rwy-freq { color:var(--muted); }
   .rwy-icao { color:var(--sky); letter-spacing:0.5px; }
-  .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; }
-  .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:700; font-size:14px; cursor:pointer; }
+  .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; letter-spacing:0.3px; }
+  .best-tag.caution { background:rgba(250,204,21,0.18); color:var(--amber); border-color:rgba(250,204,21,0.45); }
+  .best-tag.warning { background:rgba(248,113,113,0.2); color:var(--red); border-color:rgba(248,113,113,0.5); }
+  .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:700; font-size:13.5px; cursor:pointer; }
+  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:7px 9px; }
+  .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12.5px; line-height:1.35; }
   .wind-row { display:flex; align-items:center; gap:6px; }
@@ -453,7 +457,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div class="topbar">
     <div class="title">AS_ICE</div>
     <div class="status" id="status">Loading...</div>
-    <div style="display:flex;gap:6px;flex-shrink:0;"><button class="btn" onclick="changeZoom(-0.1)">A-</button><button class="btn" onclick="changeZoom(0.1)">A+</button></div>
+    <div style="display:flex;gap:5px;flex-shrink:0;">
+      <button class="btn mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits: GA vs Commercial">GA</button>
+      <button class="btn" onclick="changeZoom(-0.1)">A-</button>
+      <button class="btn" onclick="changeZoom(0.1)">A+</button>
+    </div>
   </div>
   <div class="route-row">
     <div class="field-grp">
@@ -475,10 +483,10 @@ MOBILE_HTML = """<!DOCTYPE html>
     <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
   <div class="fav-row">
-    <button class="fav-btn" id="qBtn0" onclick="toggleSlot(0)">BIKF</button>
-    <button class="fav-btn" id="qBtn1" onclick="toggleSlot(1)">BIRK</button>
-    <button class="fav-btn" id="qBtn2" onclick="toggleSlot(2)">BIAR</button>
-    <button class="fav-btn" id="qBtn3" onclick="toggleSlot(3)">BIEG</button>
+    <button class="fav-btn" id="qBtn0" onclick="selectSingleSlot(0)">BIKF</button>
+    <button class="fav-btn" id="qBtn1" onclick="selectSingleSlot(1)">BIRK</button>
+    <button class="fav-btn" id="qBtn2" onclick="selectSingleSlot(2)">BIAR</button>
+    <button class="fav-btn" id="qBtn3" onclick="selectSingleSlot(3)">BIEG</button>
     <button class="fav-btn" id="qBtnAll" style="flex:0 0 46px;" onclick="toggleAllSlots()">ALL</button>
   </div>
   <div class="sticky-hdr">
@@ -533,7 +541,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   </div>
   <script>
   let state = {
-    selectedSlots: [ 1 ],
+    viewMode: "SINGLE",
+    activeSlot: 1,
+    aircraftMode: localStorage.getItem("iceland_dsp_mode") || "GA",
     data: null,
     countdown: 15,
     isFetching: false,
@@ -576,6 +586,38 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
   applyZoom();
 
+  function updateModeBtn() {
+    const btn = document.getElementById("modeBtn");
+    if (!btn) return;
+    btn.textContent = state.aircraftMode;
+    btn.classList.toggle("comm", state.aircraftMode === "COMM");
+  }
+
+  function toggleAircraftMode() {
+    state.aircraftMode = state.aircraftMode === "GA" ? "COMM" : "GA";
+    try { localStorage.setItem("iceland_dsp_mode", state.aircraftMode); } catch (e) {}
+    updateModeBtn();
+    render();
+  }
+  updateModeBtn();
+
+  function getCrosswindLimits() {
+    return state.aircraftMode === "COMM"
+      ? { cautionXw: 25, maxXw: 35 }
+      : { cautionXw: 15, maxXw: 20 };
+  }
+
+  function getFavoredBadge(xw, rwyccMin) {
+    const { cautionXw, maxXw } = getCrosswindLimits();
+    if (xw > maxXw || rwyccMin <= 2) {
+      return { text: "LIMITS CAUTION", cls: "warning" };
+    }
+    if (xw > cautionXw || rwyccMin === 3) {
+      return { text: "FAVORED • CAUTION", cls: "caution" };
+    }
+    return { text: "FAVORED RWY", cls: "" };
+  }
+
   const earthHost = ["earth", "nullschool", "net"].join(".");
   const frHost = ["flightradar24", "com"].join(".");
   const links = [
@@ -584,7 +626,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["Earth Nullschool", "https://" + earthHost + "/#current/wind/surface/level/orthographic=-18.5,64.8,2400"],
     ["FlightRadar24", "https://" + frHost],
   ];
-document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank" rel="noopener noreferrer">${l}</a>`).join("");
+  document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank" rel="noopener noreferrer">${l}</a>`).join("");
 
   function minRwyCode(c) {
     if (!c) return 6;
@@ -629,20 +671,13 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     ];
   }
 
-  function toggleSlot(idx) {
+  function selectSingleSlot(idx) {
     const slots = getSlotCodes();
     const code = slots[idx];
     if (!code || code.length !== 4 || !state.data || !state.data.airports.includes(code)) return;
 
-    const pos = state.selectedSlots.indexOf(idx);
-    if (pos !== -1) {
-      if (state.selectedSlots.length > 1) {
-        state.selectedSlots.splice(pos, 1);
-      }
-    } else {
-      state.selectedSlots.push(idx);
-      state.selectedSlots.sort((a, b) => a - b);
-    }
+    state.viewMode = "SINGLE";
+    state.activeSlot = idx;
     render();
   }
 
@@ -652,10 +687,11 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
     if (!validIndices.length) return;
 
-    if (state.selectedSlots.length >= validIndices.length) {
-      state.selectedSlots = validIndices.includes(1) ? [1] : [validIndices[0]];
+    if (state.viewMode === "ALL") {
+      state.viewMode = "SINGLE";
+      state.activeSlot = validIndices.includes(1) ? 1 : validIndices[0];
     } else {
-      state.selectedSlots = validIndices;
+      state.viewMode = "ALL";
     }
     render();
   }
@@ -665,11 +701,11 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     const dep = slots[0] || "BIKF";
     const dest = slots[1] || "BIRK";
     const extras = [slots[2], slots[3]].filter(c => c.length === 4).join(" ");
-    if (state.selectedSlots.length === 0) state.selectedSlots = [ 1 ];
-    if (state.selectedSlots.length === 1) {
+
+    if (state.viewMode === "SINGLE") {
       for (let i = 0; i < 4; i++) {
         if (slots[i].length === 4 && slots[i] !== lastInputs[i]) {
-          state.selectedSlots = [i];
+          state.activeSlot = i;
           break;
         }
       }
@@ -681,8 +717,10 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     if (!state.data.timestamp_ms) state.data.timestamp_ms = Date.now();
     recordLocalWind(state.data);
 
-    state.selectedSlots = state.selectedSlots.filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
-    if (state.selectedSlots.length === 0) state.selectedSlots = [ 1 ];
+    const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4 && state.data.airports.includes(slots[i]));
+    if (!validIndices.includes(state.activeSlot)) {
+      state.activeSlot = validIndices.includes(1) ? 1 : (validIndices[0] || 0);
+    }
     render();
   }
 
@@ -712,13 +750,14 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     const tailwindPenalty = hw < 0 ? Math.abs(hw) * 25 : 0;
     const score = (rwyccMin * 1000) - tailwindPenalty - (xw * 4) + hw;
 
-    return { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, score };
+    return { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin, score };
   }
 
-  function buildRunwayCard(ev, showBestBadge) {
-    const { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond } = ev;
-    const xwCol = xw >= 25 ? "var(--red)" : (xw >= 15 ? "var(--amber)" : "var(--green)");
-    const dialCol = (xw >= 25 || hw <= -10) ? "var(--red)" : ((xw >= 15 || hw <= -7) ? "var(--amber)" : "var(--green)");
+  function buildRunwayCard(ev, showFavoredBadge) {
+    const { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin } = ev;
+    const { cautionXw, maxXw } = getCrosswindLimits();
+    const xwCol = xw > maxXw ? "var(--red)" : (xw > cautionXw ? "var(--amber)" : "var(--green)");
+    const dialCol = (xw > maxXw || hw <= -10) ? "var(--red)" : ((xw > cautionXw || hw <= -7) ? "var(--amber)" : "var(--green)");
     const wLine = (rd === "CALM" || wsp === 0) ? "CALM" : `${String(rd).padStart(3, "0")}°/${wsp}${wgs ? "G" + wgs : ""}kt`;
 
     const tVal = (rs && rs.tempAir != null) ? rs.tempAir : (metar && metar.temp != null ? Math.round(metar.temp) : null);
@@ -745,7 +784,13 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
       ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>`
       : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`;
     const dialHtml = `<button type="button" class="wind-dial" onclick="openWindRose('${icao}','${rwyName}',${hdg})" aria-label="Wind rose history"><span class="n-lbl">RWY</span><svg width="42" height="42" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${arrowSvg}</svg></button>`;
-    const badgeHtml = showBestBadge ? `<div class="best-tag">BEST RWY</div>` : "";
+
+    let badgeHtml = "";
+    if (showFavoredBadge) {
+      const badge = getFavoredBadge(xw, rwyccMin);
+      badgeHtml = `<div class="best-tag ${badge.cls}">${badge.text}</div>`;
+    }
+
     const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
 
     const card = document.createElement("div");
@@ -770,29 +815,29 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     const d = state.data;
     if (!d) return;
     const slots = getSlotCodes();
+    const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4);
+    const isAll = state.viewMode === "ALL" && validIndices.length > 1;
 
     slots.forEach((code, i) => {
       const b = document.getElementById("qBtn" + i);
       if (!b) return;
       b.textContent = code || "----";
       b.disabled = code.length !== 4;
-      b.classList.toggle("active-ap", code.length === 4 && state.selectedSlots.includes(i));
+      const isLit = code.length === 4 && (isAll || state.activeSlot === i);
+      b.classList.toggle("active-ap", isLit);
     });
 
-    const validIndices = [0, 1, 2, 3].filter(i => slots[i] && slots[i].length === 4);
     const allBtn = document.getElementById("qBtnAll");
     if (allBtn) {
       allBtn.disabled = validIndices.length <= 1;
-      allBtn.classList.toggle("active-ap", validIndices.length > 1 && state.selectedSlots.length >= validIndices.length);
+      allBtn.classList.toggle("active-ap", isAll);
     }
 
-    const activeCodes = state.selectedSlots.map(i => slots[i]).filter(c => c && c.length === 4);
-    const isMulti = activeCodes.length > 1;
     const grid = document.getElementById("rwyGrid");
     grid.innerHTML = "";
 
-    if (!isMulti) {
-      const t = activeCodes[0] || d.dest;
+    if (!isAll) {
+      const t = slots[state.activeSlot] || d.dest;
       const { wTxt, isAwos } = formatWindSummary(t);
       document.getElementById("windBanner").innerHTML = `${t}: ${wTxt} ${isAwos ? "[ISAVIA AWOS]" : "[METAR]"}`;
       const rwys = (d.runway_cache || {})[t] || [];
@@ -801,6 +846,7 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
         grid.appendChild(buildRunwayCard(ev, false));
       });
     } else {
+      const activeCodes = validIndices.map(i => slots[i]);
       const bannerParts = activeCodes.map(icao => {
         const { wTxt } = formatWindSummary(icao);
         return `${icao} ${wTxt}`;
@@ -829,7 +875,6 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     });
     updateStatusBar();
   }
-
   function openWindRose(icao, rwyName, hdg) {
     state.roseCtx = { icao, rwyName, hdg, mins: state.roseCtx.mins || 60 };
     document.getElementById("roseModal").classList.add("open");
@@ -958,7 +1003,6 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     const oppSide = rwyNumStr.endsWith("L") ? "R" : (rwyNumStr.endsWith("R") ? "L" : (rwyNumStr.endsWith("C") ? "C" : ""));
     const oppStr = String(oppNum).padStart(2, "0") + oppSide;
 
-    // Counter-rotate each badge around its own center so numbers stay upright on any heading
     html += `<g transform="rotate(${hdg})">`;
     html += `<line x1="0" y1="-86" x2="0" y2="86" stroke="#f8fafc" stroke-width="2" stroke-dasharray="5,4" opacity="0.85" />`;
     html += `<g transform="translate(0,-91.5) rotate(${-hdg})">`;
@@ -1010,19 +1054,16 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
     const getY = (kt) => padT + h - (Math.min(maxVal, Math.max(0, kt)) / maxVal) * h;
 
     let sHtml = "";
-    // Top & mid horizontal grid lines
     [maxVal, Math.round(maxVal / 2)].forEach(val => {
       const y = getY(val).toFixed(1);
       sHtml += `<line x1="${padL}" y1="${y}" x2="${320 - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
       sHtml += `<text x="${padL - 4}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">${val}</text>`;
     });
 
-    // Header labels inside sparkline
     sHtml += `<text x="${padL}" y="8" fill="#38bdf8" font-size="8" font-weight="800" font-family="monospace">MEAN KT</text>`;
     sHtml += `<text x="${padL + 46}" y="8" fill="#facc15" font-size="8" font-weight="800" font-family="monospace">• GUST KT</text>`;
     sHtml += `<text x="${320 - padR}" y="8" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">OLD → NOW</text>`;
 
-    // Mean wind speed line + soft fill
     const spdPts = sorted.map((s, i) => `${getX(s.ts, i).toFixed(1)},${getY(s.wspd || 0).toFixed(1)}`);
     if (spdPts.length > 1) {
       const firstX = getX(sorted[0].ts, 0).toFixed(1);
@@ -1035,7 +1076,6 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
       sHtml += `<circle cx="${cx}" cy="${cy}" r="3" fill="#38bdf8" />`;
     }
 
-    // Gust markers & dashed gust envelope
     const gustPts = [];
     sorted.forEach((s, i) => {
       if (s.wgst != null && s.wgst > (s.wspd || 0)) {
@@ -1122,7 +1162,7 @@ document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a clas
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v26";
+const CACHE_NAME = "iceland-dispatch-v28";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -1270,3 +1310,4 @@ if __name__ == "__main__":
     threading.Thread(target=background_awos_loop, daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
     ThreadingHTTPServer(("0.0.0.0", port), MobileHandler).serve_forever()
+
