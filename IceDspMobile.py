@@ -582,7 +582,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rose-title { font-weight:800; font-size:14px; color:#f8fafc; }
   .rose-sub { font-size:10.5px; color:var(--muted); margin-top:2px; }
   .rose-hdr-btns { display:flex; align-items:center; gap:6px; flex-shrink:0; }
-  .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; }
+  .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
   .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
   .tf-row { display:flex; gap:6px; margin-bottom:10px; }
@@ -673,6 +673,7 @@ MOBILE_HTML = """<!DOCTYPE html>
         <div>
           <div class="rose-title" id="roseTitle">BIKF — WIND ROSE</div>
           <div class="rose-sub" id="roseSub">Loading wind history...</div>
+        </div>
         <div class="rose-hdr-btns">
           <button type="button" class="layer-pill on" id="btnHdgToggle" onclick="toggleHdgUpMode()">HDG</button>
           <button type="button" class="layer-pill on" id="btnRadarToggle" onclick="toggleRadarLayer()">RDR</button>
@@ -1824,7 +1825,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v40";
+const CACHE_NAME = "iceland-dispatch-v41";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
