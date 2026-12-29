@@ -1289,11 +1289,16 @@ MOBILE_HTML = """<!DOCTYPE html>
 
   function openWindRose(icao, rwyName, hdg) {
     state.roseCtx = { icao, rwyName, hdg, mins: state.roseCtx.mins || 60 };
+    wxAnimState.frames = [];
+    wxAnimState.frameIdx = 0;
+    const badge = document.getElementById("radarTsBadge");
+    if (badge) badge.textContent = "RDR: LOADING...";
     document.getElementById("roseModal").classList.add("open");
     updateRoseTfButtons();
     startWxCanvasLoop();
     loadAndRenderWindRose();
   }
+
 
   function closeWindRose() {
     document.getElementById("roseModal").classList.remove("open");
@@ -1367,6 +1372,10 @@ MOBILE_HTML = """<!DOCTYPE html>
       })));
       wxAnimState.frames = loaded;
       wxAnimState.frameIdx = Math.max(0, loaded.length - 1);
+      if (!loaded.length) {
+        const badge = document.getElementById("radarTsBadge");
+        if (badge) badge.textContent = "RDR: NO DATA";
+      }
     } catch (e) {
       wxAnimState.frames = [];
     }
@@ -1767,7 +1776,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v32";
+const CACHE_NAME = "iceland-dispatch-v33";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
