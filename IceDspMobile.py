@@ -673,8 +673,8 @@ MOBILE_HTML = """<!DOCTYPE html>
         <div>
           <div class="rose-title" id="roseTitle">BIKF — WIND ROSE</div>
           <div class="rose-sub" id="roseSub">Loading wind history...</div>
-        </div>
         <div class="rose-hdr-btns">
+          <button type="button" class="layer-pill on" id="btnHdgToggle" onclick="toggleHdgUpMode()">HDG</button>
           <button type="button" class="layer-pill on" id="btnRadarToggle" onclick="toggleRadarLayer()">RDR</button>
           <button type="button" class="layer-pill on" id="btnWxToggle" onclick="toggleWxLayer()">WX</button>
           <button class="rose-close" onclick="closeWindRose()" aria-label="Close">✕</button>
@@ -1254,6 +1254,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     updateStatusBar();
   }
   let wxAnimState = {
+    hdgUp: true,
     radarOn: true,
     wxOn: true,
     frames: [],
@@ -1265,6 +1266,16 @@ MOBILE_HTML = """<!DOCTYPE html>
     windSpd: 0,
     wxType: "CLEAR"
   };
+
+  function toggleHdgUpMode() {
+    wxAnimState.hdgUp = !wxAnimState.hdgUp;
+    const btn = document.getElementById("btnHdgToggle");
+    if (btn) {
+      btn.classList.toggle("on", wxAnimState.hdgUp);
+      btn.textContent = wxAnimState.hdgUp ? "HDG" : "N-UP";
+    }
+    if (state.data && state.roseCtx.icao) loadAndRenderWindRose();
+  }
 
   function toggleRadarLayer() {
     wxAnimState.radarOn = !wxAnimState.radarOn;
@@ -1472,8 +1483,13 @@ MOBILE_HTML = """<!DOCTYPE html>
     html += `<line x1="-122" y1="0" x2="122" y2="0" stroke="#1e293b" stroke-width="1" />`;
     html += `<line x1="0" y1="-122" x2="0" y2="122" stroke="#1e293b" stroke-width="1" />`;
 
+    const mapRot = wxAnimState.hdgUp ? -hdg : 0;
+    const rotRad = (mapRot * Math.PI) / 180;
+
     [["N", 0, -112, "#38bdf8"], ["E", 114, 4, "#94a3b8"], ["S", 0, 119, "#94a3b8"], ["W", -114, 4, "#94a3b8"]].forEach(([txt, x, y, col]) => {
-      html += `<text x="${x}" y="${y}" text-anchor="middle" fill="${col}" font-weight="800" font-size="11" font-family="monospace">${txt}</text>`;
+      const rx = (x * Math.cos(rotRad) - (y - 3) * Math.sin(rotRad)).toFixed(1);
+      const ry = (x * Math.sin(rotRad) + (y - 3) * Math.cos(rotRad) + 3).toFixed(1);
+      html += `<text x="${rx}" y="${ry}" text-anchor="middle" fill="${col}" font-weight="800" font-size="11" font-family="monospace">${txt}</text>`;
     });
 
     const halfSpan = 8.5 * Math.PI / 180;
@@ -1485,7 +1501,8 @@ MOBILE_HTML = """<!DOCTYPE html>
       const total = buckets.reduce((a, c) => a + c, 0);
       if (total <= 0) return;
       const deg = sIdx * 22.5;
-      const centerRad = (deg - 90) * Math.PI / 180;
+      const dispDeg = (deg + mapRot + 360) % 360;
+      const centerRad = (dispDeg - 90) * Math.PI / 180;
       const a1 = centerRad - halfSpan;
       const a2 = centerRad + halfSpan;
       let r0 = 8;
@@ -1518,20 +1535,22 @@ MOBILE_HTML = """<!DOCTYPE html>
     const oppNum = ((parseInt(rwyNumStr, 10) + 18) % 36) || 36;
     const oppSide = rwyNumStr.endsWith("L") ? "R" : (rwyNumStr.endsWith("R") ? "L" : (rwyNumStr.endsWith("C") ? "C" : ""));
     const oppStr = String(oppNum).padStart(2, "0") + oppSide;
+    const rwyRot = hdg + mapRot;
 
-    html += `<g transform="rotate(${hdg})">`;
+    html += `<g transform="rotate(${rwyRot})">`;
     html += `<line x1="0" y1="-86" x2="0" y2="86" stroke="#f8fafc" stroke-width="2" stroke-dasharray="5,4" opacity="0.85" />`;
-    html += `<g transform="translate(0,-91.5) rotate(${-hdg})">`;
+    html += `<g transform="translate(0,-91.5) rotate(${-rwyRot})">`;
     html += `<rect x="-13" y="-6.5" width="26" height="13" rx="3" fill="#0f172a" stroke="#f8fafc" stroke-width="1" />`;
     html += `<text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-weight="800" font-family="monospace">${oppStr}</text>`;
     html += `</g>`;
-    html += `<g transform="translate(0,91.5) rotate(${-hdg})">`;
+    html += `<g transform="translate(0,91.5) rotate(${-rwyRot})">`;
     html += `<rect x="-13" y="-6.5" width="26" height="13" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2" />`;
     html += `<text x="0" y="3" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800" font-family="monospace">${rwyNumStr}</text>`;
     html += `</g>`;
     html += `</g>`;
 
     html += `<circle cx="0" cy="0" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5" />`;
+
     svg.innerHTML = html;
 
     let prevTxt = "CALM";
@@ -1613,6 +1632,7 @@ MOBILE_HTML = """<!DOCTYPE html>
             ctx.save();
             ctx.globalAlpha = 0.34;
             ctx.translate(w * 0.5, h * 0.5);
+            if (wxAnimState.hdgUp) ctx.rotate((-(state.roseCtx.hdg || 0) * Math.PI) / 180);
             ctx.scale(scale, scale);
             frame.tiles.forEach(t => {
               ctx.drawImage(t.img, t.dx * 256 - frame.offX, t.dy * 256 - frame.offY, 256, 256);
@@ -1632,7 +1652,8 @@ MOBILE_HTML = """<!DOCTYPE html>
         if (wxAnimState.wxOn && wxAnimState.wxType !== "CLEAR") {
           const spd = wxAnimState.windSpd || 0;
           const speedMult = 0.35 + Math.min(35, spd) * 0.085;
-          const moveRad = ((wxAnimState.windDir + 180 - 90) * Math.PI) / 180;
+          const mapRot = wxAnimState.hdgUp ? -(state.roseCtx.hdg || 0) : 0;
+          const moveRad = ((wxAnimState.windDir + mapRot + 180 - 90) * Math.PI) / 180;
           const calmFall = spd === 0 ? 0.0012 : 0;
           const vx = Math.cos(moveRad) * speedMult * 0.0045;
           const vy = (Math.sin(moveRad) * speedMult * 0.0045) + calmFall;
@@ -1803,7 +1824,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v39";
+const CACHE_NAME = "iceland-dispatch-v40";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
