@@ -1632,9 +1632,9 @@ MOBILE_HTML = """<!DOCTYPE html>
           const spd = wxAnimState.windSpd || 0;
           const speedMult = 0.35 + Math.min(35, spd) * 0.085;
           const moveRad = ((wxAnimState.windDir + 180 - 90) * Math.PI) / 180;
+          const calmFall = spd === 0 ? 0.0012 : 0;
           const vx = Math.cos(moveRad) * speedMult * 0.0045;
-          const vy = (Math.sin(moveRad) * speedMult * 0.0045) + (0.0018 * speedMult);
-
+          const vy = (Math.sin(moveRad) * speedMult * 0.0045) + calmFall;
           ctx.save();
           if (wxAnimState.wxType === "SNOW") {
             ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
@@ -1802,7 +1802,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v35";
+const CACHE_NAME = "iceland-dispatch-v36";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
