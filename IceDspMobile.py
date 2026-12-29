@@ -568,9 +568,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; }
   .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
   .rwy-top > div:first-child { min-width:0; }
-  .wind-dial { position:relative; width:50px; height:50px; flex-shrink:0; border:1.5px solid rgba(56,189,248,0.55); border-radius:50%; background:rgba(15,23,42,0.75); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 0 10px rgba(56,189,248,0.16); transition:transform 0.12s ease, border-color 0.15s ease; }
+  .wind-dial { position:relative; width:68px; height:68px; flex-shrink:0; border:2px solid rgba(56,189,248,0.78); border-radius:50%; background:radial-gradient(circle at 35% 30%, #172a45 0%, #0b1324 100%); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 3px 12px rgba(2,6,23,0.65), inset 0 0 8px rgba(56,189,248,0.18); transition:transform 0.12s ease, border-color 0.15s ease; }
   .wind-dial:active { transform:scale(0.95); border-color:var(--sky); }
-  .wind-dial .n-lbl { position:absolute; top:-6px; left:50%; transform:translateX(-50%); background:var(--panel); padding:0 3px; font-size:9px; font-weight:800; color:var(--sky); line-height:1; }
+  .wind-dial .n-lbl, .wind-dial .s-lbl { position:absolute; left:50%; transform:translateX(-50%); background:var(--panel); padding:0 4px; font-size:8.5px; font-weight:800; line-height:1; border-radius:3px; }
+  .wind-dial .n-lbl { top:-5px; color:var(--sky); }
+  .wind-dial .s-lbl { bottom:-5px; color:#cbd5e1; border:1px solid rgba(56,189,248,0.45); }
   .rose-backdrop { position:fixed; inset:0; background:rgba(2,6,23,0.84); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:12px; z-index:200; }
   .rose-backdrop.open { display:flex; }
   .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
@@ -1174,7 +1176,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     const arrowSvg = (typeof rd === "number" && wsp > 0)
       ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>`
       : `<circle cx="18" cy="18" r="3" fill="var(--muted)" />`;
-    const dialHtml = `<button type="button" class="wind-dial" onclick="openWindRose('${icao}','${rwyName}',${hdg})" aria-label="Wind rose history"><span class="n-lbl">RWY</span><svg width="42" height="42" viewBox="0 0 36 36"><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${arrowSvg}</svg></button>`;
+    const dialHtml = `<button type="button" class="wind-dial" onclick="openWindRose('${icao}','${rwyName}',${hdg})" aria-label="Wind rose history"><span class="n-lbl">RWY</span><svg width="56" height="56" viewBox="0 0 36 36"><circle cx="18" cy="18" r="13.5" fill="none" stroke="rgba(148,163,184,0.28)" stroke-width="0.9" stroke-dasharray="2,2" /><line x1="4" y1="18" x2="7.5" y2="18" stroke="#64748b" stroke-width="1.2" /><line x1="28.5" y1="18" x2="32" y2="18" stroke="#64748b" stroke-width="1.2" /><line x1="18" y1="5" x2="18" y2="31" stroke="#475569" stroke-width="3" stroke-linecap="round" />${arrowSvg}</svg><span class="s-lbl">ROSE</span></button>`;
 
     let badgeHtml = "";
     if (showFavoredBadge) {
@@ -1843,7 +1845,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v43";
+const CACHE_NAME = "iceland-dispatch-v44";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
