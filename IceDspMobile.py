@@ -575,9 +575,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rose-backdrop.open { display:flex; }
   .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
   @media (min-width: 700px) {
-  .rose-modal.wide-box { max-width:560px; padding:18px; }}
-  @media (min-width: 1024px) {
-  .rose-modal.wide-box { max-width:650px; padding:20px; }}
+  .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
   .rose-hdr { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
   .rose-title { font-weight:800; font-size:14px; color:#f8fafc; }
   .rose-sub { font-size:10.5px; color:var(--muted); margin-top:2px; }
@@ -585,6 +583,27 @@ MOBILE_HTML = """<!DOCTYPE html>
   .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
   .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
+
+  @media (min-width: 700px) {
+    .rose-modal { max-width:560px; padding:20px; }
+    .rose-title { font-size:17px; }
+    .rose-sub { font-size:12px; }
+    .info-list { font-size:13.5px; line-height:1.55; }
+    .ap-sec { padding:12px 14px; margin-bottom:12px; }
+    .ap-sec-hdr { font-size:11.5px; margin-bottom:8px; }
+    .ap-grid, .ap-row { font-size:13.5px; padding:4px 0; }
+    .limit-box { padding:12px; }
+    .limit-row input { font-size:15px; padding:8px; }
+    .limit-actions .btn { font-size:13.5px; padding:9px 12px; }
+  }
+
+  @media (min-width: 1024px) {
+    .rose-modal { max-width:680px; padding:24px; }
+    .rose-title { font-size:19px; }
+    .rose-sub { font-size:13px; }
+    .info-list, .ap-grid, .ap-row { font-size:14.5px; }
+    .rose-close { width:34px; height:34px; font-size:17px; }
+  }
   .tf-row { display:flex; gap:6px; margin-bottom:10px; }
   .tf-btn { flex:1; background:#0f172a; border:1px solid var(--border); color:var(--muted); border-radius:7px; padding:6px 0; font-family:"SF Mono",Menlo,monospace; font-size:12px; font-weight:800; cursor:pointer; }
   .tf-btn.active { background:#0284c7; border-color:var(--sky); color:white; }
@@ -1825,7 +1844,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v41";
+const CACHE_NAME = "iceland-dispatch-v42";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
