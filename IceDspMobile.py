@@ -574,8 +574,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rose-backdrop { position:fixed; inset:0; background:rgba(2,6,23,0.84); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:12px; z-index:200; }
   .rose-backdrop.open { display:flex; }
   .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
-  @media (min-width: 700px) {
-  .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
   .rose-hdr { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
   .rose-title { font-weight:800; font-size:14px; color:#f8fafc; }
   .rose-sub { font-size:10.5px; color:var(--muted); margin-top:2px; }
@@ -604,6 +602,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     .info-list, .ap-grid, .ap-row { font-size:14.5px; }
     .rose-close { width:34px; height:34px; font-size:17px; }
   }
+
   .tf-row { display:flex; gap:6px; margin-bottom:10px; }
   .tf-btn { flex:1; background:#0f172a; border:1px solid var(--border); color:var(--muted); border-radius:7px; padding:6px 0; font-family:"SF Mono",Menlo,monospace; font-size:12px; font-weight:800; cursor:pointer; }
   .tf-btn.active { background:#0284c7; border-color:var(--sky); color:white; }
@@ -1844,7 +1843,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v42";
+const CACHE_NAME = "iceland-dispatch-v43";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
