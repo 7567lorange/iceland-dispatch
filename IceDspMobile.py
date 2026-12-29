@@ -440,6 +440,58 @@ def build_briefing(dep, dest, extras):
 
     }
 
+radar_index_cache = {"ts": 0, "frames": [], "host": "https://rainviewer.com"}
+radar_tile_cache = {}
+radar_lock = threading.Lock()
+
+
+def fetch_radar_frames():
+    now = time.time()
+    default_host = "https://" + ".".join(["tilecache", "rainviewer", "com"])
+    with radar_lock:
+        if now - radar_index_cache["ts"] < 120 and radar_index_cache["frames"]:
+            return radar_index_cache["host"], radar_index_cache["frames"]
+    api_host = "https://" + ".".join(["api", "rainviewer", "com"])
+    url = api_host + "/public/weather-maps.json"
+    req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
+    context = ssl.create_default_context(cafile=certifi.where())
+    try:
+        with urllib.request.urlopen(req, timeout=8, context=context) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        host = raw.get("host") or default_host
+        past = ((raw.get("radar") or {}).get("past") or [])[-8:]
+        frames = [{"time": f["time"], "path": f["path"]} for f in past if f.get("path")]
+        if frames:
+            with radar_lock:
+                radar_index_cache["ts"] = now
+                radar_index_cache["host"] = host
+                radar_index_cache["frames"] = frames
+            return host, frames
+    except Exception:
+        pass
+    with radar_lock:
+        return radar_index_cache["host"] or default_host, radar_index_cache["frames"]
+
+
+def fetch_radar_tile(path, z, x, y):
+    key = f"{path}:{z}:{x}:{y}"
+    with radar_lock:
+        if key in radar_tile_cache:
+            return radar_tile_cache[key]
+    host, _ = fetch_radar_frames()
+    tile_url = f"{host}{path}/256/{z}/{x}/{y}/2/1_1.png"
+    req = urllib.request.Request(tile_url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
+    context = ssl.create_default_context(cafile=certifi.where())
+    try:
+        with urllib.request.urlopen(req, timeout=8, context=context) as resp:
+            png_bytes = resp.read()
+        with radar_lock:
+            if len(radar_tile_cache) > 250:
+                radar_tile_cache.clear()
+            radar_tile_cache[key] = png_bytes
+        return png_bytes
+    except Exception:
+        return None
 
 MOBILE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8" />
@@ -521,15 +573,26 @@ MOBILE_HTML = """<!DOCTYPE html>
   .wind-dial .n-lbl { position:absolute; top:-6px; left:50%; transform:translateX(-50%); background:var(--panel); padding:0 3px; font-size:9px; font-weight:800; color:var(--sky); line-height:1; }
   .rose-backdrop { position:fixed; inset:0; background:rgba(2,6,23,0.84); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:12px; z-index:200; }
   .rose-backdrop.open { display:flex; }
-  .rose-modal { width:100%; max-width:360px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; }
-  .rose-hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
+  @media (min-width: 700px) {
+  .rose-modal.wide-box { max-width:560px; padding:18px; }}
+  @media (min-width: 1024px) {
+  .rose-modal.wide-box { max-width:650px; padding:20px; }}
+  .rose-hdr { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
   .rose-title { font-weight:800; font-size:14px; color:#f8fafc; }
   .rose-sub { font-size:10.5px; color:var(--muted); margin-top:2px; }
+  .rose-hdr-btns { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; }
+  .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
   .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
   .tf-row { display:flex; gap:6px; margin-bottom:10px; }
   .tf-btn { flex:1; background:#0f172a; border:1px solid var(--border); color:var(--muted); border-radius:7px; padding:6px 0; font-family:"SF Mono",Menlo,monospace; font-size:12px; font-weight:800; cursor:pointer; }
   .tf-btn.active { background:#0284c7; border-color:var(--sky); color:white; }
-  .rose-canvas { display:flex; justify-content:center; align-items:center; background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:6px; margin-bottom:9px; }
+  .rose-canvas { position:relative; display:flex; justify-content:center; align-items:center; background:#0f172a; border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:9px; }
+  .rose-box-sq { aspect-ratio:1 / 1; width:100%; }
+  #wxCanvas { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+  #roseSvg { position:relative; z-index:2; width:100%; height:100%; display:block; }
+  .radar-ts-badge { position:absolute; bottom:6px; left:8px; z-index:3; background:rgba(15,23,42,0.78); border:1px solid rgba(71,85,105,0.6); border-radius:4px; padding:2px 6px; font-size:9.5px; color:#cbd5e1; pointer-events:none; }
   .rose-legend { display:flex; justify-content:space-between; gap:4px; font-size:10px; color:#cbd5e1; margin-bottom:8px; }
   .leg-item { display:flex; align-items:center; gap:4px; }
   .leg-dot { width:9px; height:9px; border-radius:2px; display:inline-block; }
@@ -603,22 +666,29 @@ MOBILE_HTML = """<!DOCTYPE html>
   </div>
 
   <!-- Wind Rose History Modal -->
+  <!-- Wind Rose History Modal -->
   <div class="rose-backdrop" id="roseModal" onclick="if(event.target===this) closeWindRose()">
-    <div class="rose-modal">
+    <div class="rose-modal wide-box">
       <div class="rose-hdr">
         <div>
           <div class="rose-title" id="roseTitle">BIKF — WIND ROSE</div>
           <div class="rose-sub" id="roseSub">Loading wind history...</div>
         </div>
-        <button class="rose-close" onclick="closeWindRose()" aria-label="Close">✕</button>
+        <div class="rose-hdr-btns">
+          <button type="button" class="layer-pill on" id="btnRadarToggle" onclick="toggleRadarLayer()">RDR</button>
+          <button type="button" class="layer-pill on" id="btnWxToggle" onclick="toggleWxLayer()">WX</button>
+          <button class="rose-close" onclick="closeWindRose()" aria-label="Close">✕</button>
+        </div>
       </div>
       <div class="tf-row">
         <button class="tf-btn" id="tf15" onclick="setRoseMins(15)">15M</button>
         <button class="tf-btn" id="tf30" onclick="setRoseMins(30)">30M</button>
         <button class="tf-btn active" id="tf60" onclick="setRoseMins(60)">60M</button>
       </div>
-      <div class="rose-canvas">
-        <svg id="roseSvg" width="248" height="248" viewBox="-130 -130 260 260"></svg>
+      <div class="rose-canvas rose-box-sq" id="roseBoxContainer">
+        <canvas id="wxCanvas"></canvas>
+        <svg id="roseSvg" viewBox="-130 -130 260 260"></svg>
+        <div class="radar-ts-badge" id="radarTsBadge">RDR: --:--Z</div>
       </div>
       <div class="rose-legend">
         <span class="leg-item"><i class="leg-dot" style="background:#38bdf8"></i>&lt;10kt</span>
@@ -636,6 +706,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
+  
   <!-- Info & Custom Crosswind Limits Modal -->
   <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
     <div class="rose-modal">
@@ -1178,19 +1249,63 @@ MOBILE_HTML = """<!DOCTYPE html>
     });
     updateStatusBar();
   }
+  let wxAnimState = {
+    radarOn: true,
+    wxOn: true,
+    frames: [],
+    frameIdx: 0,
+    lastFrameStep: 0,
+    rafId: null,
+    particles: [],
+    windDir: 0,
+    windSpd: 0,
+    wxType: "CLEAR"
+  };
+
+  function toggleRadarLayer() {
+    wxAnimState.radarOn = !wxAnimState.radarOn;
+    const btn = document.getElementById("btnRadarToggle");
+    if (btn) btn.classList.toggle("on", wxAnimState.radarOn);
+    const badge = document.getElementById("radarTsBadge");
+    if (badge) badge.style.display = wxAnimState.radarOn ? "block" : "none";
+  }
+
+  function toggleWxLayer() {
+    wxAnimState.wxOn = !wxAnimState.wxOn;
+    const btn = document.getElementById("btnWxToggle");
+    if (btn) btn.classList.toggle("on", wxAnimState.wxOn);
+  }
+
+  function detectWeatherType(icao) {
+    const d = state.data || {};
+    const metar = (d.metar_map || {})[icao] || {};
+    const raw = String(metar.rawOb || "").toUpperCase();
+    if (/\b(-|\+|VC)?(SH)?(SN|SG|GS|GR|PL|IC|BLSN|DRSN)\b/.test(raw)) return "SNOW";
+    if (/\b(-|\+|VC)?(TS|SH)?(RA|DZ|FZRA|FZDZ)\b/.test(raw)) return "RAIN";
+    const temp = metar.temp;
+    if (/\b(BR|FG)\b/.test(raw)) return (typeof temp === "number" && temp <= 1) ? "SNOW" : "RAIN";
+    return "CLEAR";
+  }
+
   function openWindRose(icao, rwyName, hdg) {
     state.roseCtx = { icao, rwyName, hdg, mins: state.roseCtx.mins || 60 };
     document.getElementById("roseModal").classList.add("open");
     updateRoseTfButtons();
+    startWxCanvasLoop();
     loadAndRenderWindRose();
   }
 
   function closeWindRose() {
     document.getElementById("roseModal").classList.remove("open");
+    if (wxAnimState.rafId) {
+      cancelAnimationFrame(wxAnimState.rafId);
+      wxAnimState.rafId = null;
+    }
   }
 
   function setRoseMins(mins) {
     state.roseCtx.mins = mins;
+    wxAnimState.frameIdx = 0;
     updateRoseTfButtons();
     loadAndRenderWindRose();
   }
@@ -1202,6 +1317,60 @@ MOBILE_HTML = """<!DOCTYPE html>
     });
   }
 
+  function latLonToTileFloat(lat, lon, z) {
+    const n = Math.pow(2, z);
+    const x = ((lon + 180) / 360) * n;
+    const latRad = lat * Math.PI / 180;
+    const y = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
+    return { x, y };
+  }
+
+  async function loadRadarFramesForAirport(icao, mins) {
+    const info = ((state.data || {}).airport_info || {})[icao] || {};
+    const metar = ((state.data || {}).metar_map || {})[icao] || {};
+    const lat = info.lat != null ? info.lat : metar.lat;
+    const lon = info.lon != null ? info.lon : metar.lon;
+    if (lat == null || lon == null) {
+      wxAnimState.frames = [];
+      return;
+    }
+
+    try {
+      const resp = await fetch("/api/radar");
+      const json = await resp.json();
+      const allFrames = json.frames || [];
+      const count = mins === 15 ? 3 : (mins === 30 ? 4 : 7);
+      const selected = allFrames.slice(-count);
+      const z = 7;
+      const center = latLonToTileFloat(lat, lon, z);
+      const cxTile = Math.floor(center.x);
+      const cyTile = Math.floor(center.y);
+      const offX = (center.x - cxTile) * 256;
+      const offY = (center.y - cyTile) * 256;
+
+      // Calculate exact pixels-per-nautical-mile at this latitude & zoom 7
+      const metersPerPx = (156543.03392 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, z);
+      const pxPerNm = 1852 / metersPerPx;
+
+      const loaded = await Promise.all(selected.map(f => new Promise(resolve => {
+        const tiles = [];
+        let pending = 9;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => { tiles.push({ dx, dy, img }); if (--pending === 0) resolve({ time: f.time, tiles, offX, offY, pxPerNm }); };
+            img.onerror = () => { if (--pending === 0) resolve({ time: f.time, tiles, offX, offY, pxPerNm }); };
+            img.src = `/api/radar_tile?path=${encodeURIComponent(f.path)}&z=${z}&x=${cxTile + dx}&y=${cyTile + dy}`;
+          }
+        }
+      })));
+      wxAnimState.frames = loaded;
+      wxAnimState.frameIdx = Math.max(0, loaded.length - 1);
+    } catch (e) {
+      wxAnimState.frames = [];
+    }
+  }
   async function loadAndRenderWindRose() {
     const { icao, rwyName, hdg, mins } = state.roseCtx;
     document.getElementById("roseTitle").textContent = `${icao} — ${rwyName} (${String(hdg).padStart(3, "0")}°)`;
@@ -1231,14 +1400,19 @@ MOBILE_HTML = """<!DOCTYPE html>
       }
     }
 
-    document.getElementById("roseSub").textContent = `LAST ${mins} MIN • ${source}`;
+    const latest = samples[samples.length - 1] || {};
+    wxAnimState.windDir = typeof latest.wdir === "number" ? latest.wdir : hdg;
+    wxAnimState.windSpd = latest.wgst || latest.wspd || 0;
+    wxAnimState.wxType = detectWeatherType(icao);
+
+    document.getElementById("roseSub").textContent = `LAST ${mins} MIN • ${source} • WX: ${wxAnimState.wxType}`;
     renderRoseSvg(samples, rwyName, hdg);
+    loadRadarFramesForAirport(icao, mins);
   }
 
   function renderRoseSvg(samples, rwyName, hdg) {
     const svg = document.getElementById("roseSvg");
     const colors = ["#38bdf8", "#4ade80", "#facc15", "#f87171"];
-
     const bins = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
     let validDirCount = 0;
     let maxGust = 0;
@@ -1262,18 +1436,20 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     const maxBinTotal = Math.max(1, ...bins.map(b => b.reduce((a, c) => a + c, 0)));
     const maxPct = Math.round((maxBinTotal / Math.max(1, validDirCount)) * 100);
+    const nmLabels = ["5 NM", "10 NM", "15 NM"];
 
     let html = "";
     [32, 64, 96].forEach((r, idx) => {
-      html += `<circle cx="0" cy="0" r="${r}" fill="none" stroke="#1e293b" stroke-width="1.2" />`;
+      html += `<circle cx="0" cy="0" r="${r}" fill="none" stroke="#334155" stroke-width="1.1" stroke-dasharray="${idx === 2 ? 'none' : '3,3'}" />`;
       const ringPct = Math.max(1, Math.round((maxPct * (idx + 1)) / 3));
-      html += `<text x="3" y="${-r + 10}" fill="#64748b" font-size="8.5" font-family="monospace">${ringPct}%</text>`;
+      html += `<text x="3" y="${-r + 10}" fill="#94a3b8" font-size="8" font-family="monospace">${ringPct}%</text>`;
+      html += `<text x="-4" y="${r - 3}" text-anchor="end" fill="#38bdf8" opacity="0.8" font-size="7.5" font-weight="700" font-family="monospace">${nmLabels[idx]}</text>`;
     });
 
-    html += `<line x1="-102" y1="0" x2="102" y2="0" stroke="#1e293b" stroke-width="1" />`;
-    html += `<line x1="0" y1="-102" x2="0" y2="102" stroke="#1e293b" stroke-width="1" />`;
+    html += `<line x1="-122" y1="0" x2="122" y2="0" stroke="#1e293b" stroke-width="1" />`;
+    html += `<line x1="0" y1="-122" x2="0" y2="122" stroke="#1e293b" stroke-width="1" />`;
 
-    [["N", 0, -108, "#38bdf8"], ["E", 110, 4, "#94a3b8"], ["S", 0, 116, "#94a3b8"], ["W", -110, 4, "#94a3b8"]].forEach(([txt, x, y, col]) => {
+    [["N", 0, -112, "#38bdf8"], ["E", 114, 4, "#94a3b8"], ["S", 0, 119, "#94a3b8"], ["W", -114, 4, "#94a3b8"]].forEach(([txt, x, y, col]) => {
       html += `<text x="${x}" y="${y}" text-anchor="middle" fill="${col}" font-weight="800" font-size="11" font-family="monospace">${txt}</text>`;
     });
 
@@ -1335,6 +1511,131 @@ MOBILE_HTML = """<!DOCTYPE html>
     renderSpeedSparkline(samples);
   }
 
+  function drawSnowflake(ctx, x, y, r, rot) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const ex = Math.cos(a) * r;
+      const ey = Math.sin(a) * r;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(ex, ey);
+      const bx = Math.cos(a) * (r * 0.58);
+      const by = Math.sin(a) * (r * 0.58);
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a + 0.55) * (r * 0.35), by + Math.sin(a + 0.55) * (r * 0.35));
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a - 0.55) * (r * 0.35), by + Math.sin(a - 0.55) * (r * 0.35));
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function startWxCanvasLoop() {
+    if (wxAnimState.rafId) cancelAnimationFrame(wxAnimState.rafId);
+    wxAnimState.particles = Array.from({ length: 55 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      sz: 2.5 + Math.random() * 3.5,
+      rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.03,
+      drift: 0.7 + Math.random() * 0.6
+    }));
+
+    function tick(now) {
+      const modal = document.getElementById("roseModal");
+      if (!modal || !modal.classList.contains("open")) {
+        wxAnimState.rafId = null;
+        return;
+      }
+
+      const canvas = document.getElementById("wxCanvas");
+      if (canvas) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, w, h);
+
+        if (wxAnimState.radarOn && wxAnimState.frames.length) {
+          if (now - wxAnimState.lastFrameStep > 650) {
+            wxAnimState.frameIdx = (wxAnimState.frameIdx + 1) % wxAnimState.frames.length;
+            wxAnimState.lastFrameStep = now;
+          }
+          const frame = wxAnimState.frames[wxAnimState.frameIdx];
+          if (frame && frame.tiles.length) {
+            const target15NmPx = (w * 0.5) * (96 / 130);
+            const scale = target15NmPx / (15 * frame.pxPerNm);
+            ctx.save();
+            ctx.globalAlpha = 0.34;
+            ctx.translate(w * 0.5, h * 0.5);
+            ctx.scale(scale, scale);
+            frame.tiles.forEach(t => {
+              ctx.drawImage(t.img, t.dx * 256 - frame.offX, t.dy * 256 - frame.offY, 256, 256);
+            });
+            ctx.restore();
+
+            const badge = document.getElementById("radarTsBadge");
+            if (badge) {
+              const dt = new Date(frame.time * 1000);
+              const hh = String(dt.getUTCHours()).padStart(2, "0");
+              const mm = String(dt.getUTCMinutes()).padStart(2, "0");
+              badge.textContent = `RDR: ${hh}:${mm}Z`;
+            }
+          }
+        }
+
+        if (wxAnimState.wxOn && wxAnimState.wxType !== "CLEAR") {
+          const spd = wxAnimState.windSpd || 0;
+          const speedMult = 0.35 + Math.min(35, spd) * 0.085;
+          const moveRad = ((wxAnimState.windDir + 180 - 90) * Math.PI) / 180;
+          const vx = Math.cos(moveRad) * speedMult * 0.0045;
+          const vy = (Math.sin(moveRad) * speedMult * 0.0045) + (0.0018 * speedMult);
+
+          ctx.save();
+          if (wxAnimState.wxType === "SNOW") {
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.28)";
+            ctx.lineWidth = Math.max(1, 1.1 * dpr);
+            wxAnimState.particles.forEach(p => {
+              p.x = (p.x + vx * p.drift + 1) % 1;
+              p.y = (p.y + vy * p.drift + 1) % 1;
+              p.rot += p.spin * (1 + spd * 0.05);
+              drawSnowflake(ctx, p.x * w, p.y * h, p.sz * dpr, p.rot);
+            });
+          } else {
+            ctx.strokeStyle = "rgba(125, 211, 252, 0.28)";
+            ctx.lineWidth = Math.max(1, 1.2 * dpr);
+            const streakLen = (6 + spd * 0.35) * dpr;
+            const ang = Math.atan2(vy, vx);
+            wxAnimState.particles.forEach(p => {
+              p.x = (p.x + vx * p.drift * 1.6 + 1) % 1;
+              p.y = (p.y + vy * p.drift * 1.6 + 1) % 1;
+              const px = p.x * w;
+              const py = p.y * h;
+              ctx.beginPath();
+              ctx.moveTo(px, py);
+              ctx.lineTo(px - Math.cos(ang) * streakLen, py - Math.sin(ang) * streakLen);
+              ctx.stroke();
+            });
+          }
+          ctx.restore();
+        }
+      }
+
+      wxAnimState.rafId = requestAnimationFrame(tick);
+    }
+
+    wxAnimState.rafId = requestAnimationFrame(tick);
+  }
+
   function renderSpeedSparkline(samples) {
     const svg = document.getElementById("sparkSvg");
     if (!svg) return;
@@ -1344,6 +1645,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
 
     const sorted = [...samples].sort((a, b) => a.ts - b.ts);
+
     const maxVal = Math.max(15, ...sorted.map(s => Math.max(s.wspd || 0, s.wgst || 0)));
     const padL = 26, padR = 8, padT = 12, padB = 12;
     const w = 320 - padL - padR;
@@ -1465,7 +1767,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v31";
+const CACHE_NAME = "iceland-dispatch-v32";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -1571,6 +1873,30 @@ class MobileHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/manifest+json")
             self.end_headers()
             self.wfile.write(body)
+        elif parsed.path == "/api/radar":
+            _, frames = fetch_radar_frames()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps({"frames": frames}).encode("utf-8"))
+        elif parsed.path == "/api/radar_tile":
+            qs = urllib.parse.parse_qs(parsed.query)
+            path = qs.get("path", [""])[0]
+            z = qs.get("z", ["7"])[0]
+            x = qs.get("x", ["0"])[0]
+            y = qs.get("y", ["0"])[0]
+            png = fetch_radar_tile(path, z, x, y) if path.startswith("/v2/radar/") else None
+            if png:
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "public, max-age=600")
+                self.end_headers()
+                self.wfile.write(png)
+            else:
+                self.send_response(204)
+                self.end_headers()
+
         elif parsed.path == "/api/windrose":
             qs = urllib.parse.parse_qs(parsed.query)
             icao = qs.get("icao", ["BIKF"])[0].upper().strip()
