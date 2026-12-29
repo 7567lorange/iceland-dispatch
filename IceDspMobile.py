@@ -538,6 +538,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:0.93em; }
   .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
   .feed-hdr { color:var(--sky); font-weight:800; font-size:0.95em; margin-bottom:4px; }
+  .flt-cat { display:inline-block; padding:1px 6px; border-radius:4px; font-size:0.82em; font-weight:800; margin-left:6px; letter-spacing:0.4px; }
+  .cat-VFR { background:rgba(74,222,128,0.18); color:#4ade80; border:1px solid rgba(74,222,128,0.45); }
+  .cat-MVFR { background:rgba(56,189,248,0.18); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); }
+  .cat-IFR { background:rgba(248,113,113,0.2); color:#f87171; border:1px solid rgba(248,113,113,0.5); }
+  .cat-LIFR { background:rgba(232,121,249,0.2); color:#e879f9; border:1px solid rgba(232,121,249,0.5); }
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
@@ -642,10 +647,10 @@ MOBILE_HTML = """<!DOCTYPE html>
         <button class="rose-close" onclick="closeInfoModal()" aria-label="Close">✕</button>
       </div>
       <div class="info-list">
-        <div><strong style="color:var(--sky)">GA Mode:</strong> General Aviation defaults — Amber caution &gt; <strong>15 kt</strong> XW, Red warning &gt; <strong>20 kt</strong> XW.</div>
-        <div><strong style="color:var(--sky)">COMM Mode:</strong> Commercial defaults — Amber caution &gt; <strong>25 kt</strong> XW, Red warning &gt; <strong>35 kt</strong> XW.</div>
+        <div><strong style="color:var(--sky)">GA / COMM / CUST:</strong> Tap top-left mode button to switch XW limits (GA: &gt;15/20kt, COMM: &gt;25/35kt, or custom).</div>
         <div><strong style="color:var(--amber)">RWYCC Braking:</strong> Code <strong>3</strong> triggers Amber caution; <strong>≤ 2</strong> triggers Red warning in all modes.</div>
-        <div><strong style="color:#f8fafc">Airport Buttons:</strong> Tap any ICAO to view all runways at that field; tap <strong>ALL</strong> to compare favored runways.</div>
+        <div><strong style="color:var(--sky)">Wind Dial:</strong> Tap the circular wind arrow on any runway card for 15/30/60-min wind rose &amp; gust history.</div>
+        <div><strong style="color:#f8fafc">Card Footer (MORE ↗):</strong> Tap the lower half of any card for all frequencies, runway lengths, and UTC twilight times.</div>
       </div>
       <div class="limit-box">
         <div class="field-lbl" style="color:var(--sky);">CUSTOM CROSSWIND LIMITS (KT)</div>
@@ -1157,16 +1162,18 @@ MOBILE_HTML = """<!DOCTYPE html>
         grid.appendChild(buildRunwayCard(evaluated[0], true));
       });
     }
-
     const feed = document.getElementById("feedArea");
     feed.innerHTML = "";
     d.airports.forEach(icao => {
-      const m = ((d.metar_map || {})[icao] || {}).rawOb || "No METAR";
+      const mObj = (d.metar_map || {})[icao] || {};
+      const m = mObj.rawOb || "No METAR";
+      const cat = mObj.fltCat || "";
+      const catHtml = cat ? `<span class="flt-cat cat-${cat}">${cat}</span>` : "";
       const tf = ((d.taf_map || {})[icao] || {}).rawTAF || "No TAF";
       const s = ((d.snowtam_map || {})[icao] || {}).raw || "";
       const div = document.createElement("div");
       div.className = "feed-card";
-      div.innerHTML = `<div class="feed-hdr">${icao}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s ? `<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>` : ""}`;
+      div.innerHTML = `<div class="feed-hdr">${icao}${catHtml}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s ? `<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>` : ""}`;
       feed.appendChild(div);
     });
     updateStatusBar();
@@ -1458,7 +1465,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v30";
+const CACHE_NAME = "iceland-dispatch-v31";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
