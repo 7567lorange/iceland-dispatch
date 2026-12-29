@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 import re
 import ssl
@@ -44,6 +45,28 @@ ICELAND_FREQS = {
 
 runway_cache = dict(FALLBACK_RUNWAYS)
 freq_cache = dict(ICELAND_FREQS)
+airport_info_cache = {
+    "BIKF": {
+        "name": "Keflavik Intl", "lat": 63.985, "lon": -22.6056, "elev_ft": 171,
+        "freqs": [["TWR", "118.3"], ["GND", "121.9"], ["ATIS", "128.3"], ["APP", "119.3"], ["DEL", "121.7"]],
+        "rwys": [["01/19", 3065, 60, "ASPH"], ["10/28", 3054, 60, "ASPH"]],
+    },
+    "BIRK": {
+        "name": "Reykjavik", "lat": 64.13, "lon": -21.9406, "elev_ft": 48,
+        "freqs": [["TWR", "118.1"], ["GND", "121.7"], ["ATIS", "126.8"], ["APP", "119.3"]],
+        "rwys": [["01/19", 1567, 45, "ASPH"], ["13/31", 1230, 45, "ASPH"]],
+    },
+    "BIAR": {
+        "name": "Akureyri", "lat": 65.66, "lon": -18.0727, "elev_ft": 6,
+        "freqs": [["TWR", "118.2"], ["ATIS", "134.85"], ["APP", "119.3"]],
+        "rwys": [["01/19", 2400, 45, "ASPH"]],
+    },
+    "BIEG": {
+        "name": "Egilsstadir", "lat": 65.2833, "lon": -14.4014, "elev_ft": 76,
+        "freqs": [["AFIS", "118.1"], ["ATIS", "126.4"]],
+        "rwys": [["03/21", 2000, 45, "ASPH"]],
+    },
+}
 
 # Rolling 60-minute AWOS history per airport & runway
 awos_history = {}
@@ -323,6 +346,48 @@ def parse_freq_from_airport_data(airport_obj):
     return ""
 
 
+def parse_full_airport_info(airport_obj):
+    name = str(airport_obj.get("name") or airport_obj.get("icaoId") or "").strip()
+    lat = airport_obj.get("lat")
+    lon = airport_obj.get("lon")
+    elev_m = airport_obj.get("elev")
+    elev_ft = int(round(float(elev_m) * 3.28084)) if elev_m is not None else None
+
+    freqs = []
+    for f in (airport_obj.get("freqs") or []):
+        if isinstance(f, dict):
+            ftype = str(f.get("type") or "").strip().upper()
+            ffreq = str(f.get("freq") or "").strip()
+            if ftype and ffreq:
+                freqs.append([ftype, ffreq])
+
+    rwys = []
+    for r in (airport_obj.get("runways") or []):
+        if isinstance(r, dict):
+            rid = str(r.get("id") or "").strip()
+            dim = str(r.get("dimension") or "").strip()
+            surf = str(r.get("surface") or "").strip().upper()
+            l_m, w_m = None, None
+            if "x" in dim.lower():
+                parts = dim.lower().split("x")
+                try:
+                    l_m = int(round(float(parts[0]) * 0.3048))
+                    w_m = int(round(float(parts[1]) * 0.3048))
+                except ValueError:
+                    pass
+            if rid:
+                rwys.append([rid, l_m, w_m, surf])
+
+    return {
+        "name": name,
+        "lat": float(lat) if lat is not None else None,
+        "lon": float(lon) if lon is not None else None,
+        "elev_ft": elev_ft,
+        "freqs": freqs,
+        "rwys": rwys,
+    }
+
+
 def build_briefing(dep, dest, extras):
     ordered = []
     for code in [dep, dest] + extras:
@@ -334,7 +399,7 @@ def build_briefing(dep, dest, extras):
             if c.startswith("BI"):
                 tracked_bi_airports.add(c)
     ids_str = ",".join(ordered)
-    missing = [a for a in ordered if a not in runway_cache or a not in freq_cache]
+    missing = [a for a in ordered if a not in runway_cache or a not in freq_cache or a not in airport_info_cache]
     with ThreadPoolExecutor(max_workers=5) as pool:
         f_metar = pool.submit(fetch_json, "metar", {"ids": ids_str})
         f_taf = pool.submit(fetch_json, "taf", {"ids": ids_str})
@@ -356,6 +421,8 @@ def build_briefing(dep, dest, extras):
                     parsed_freq = parse_freq_from_airport_data(ap)
                     if parsed_freq:
                         freq_cache[icao] = parsed_freq
+                if icao not in airport_info_cache:
+                    airport_info_cache[icao] = parse_full_airport_info(ap)
     now_utc = datetime.now(timezone.utc)
     return {
         "timestamp": now_utc.strftime("%d %b %H:%MZ"),
@@ -369,6 +436,8 @@ def build_briefing(dep, dest, extras):
         "awos_map": awos_map,
         "runway_cache": runway_cache,
         "freq_cache": freq_cache,
+        "airport_info": airport_info_cache,
+
     }
 
 
@@ -403,9 +472,17 @@ MOBILE_HTML = """<!DOCTYPE html>
   .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
   .fav-btn:disabled { opacity:0.35; cursor:default; }
   .rwy-card { display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
-  .rwy-footer { display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:6px; font-size:0.75em; font-weight:800; }
-  .rwy-freq { color:var(--muted); }
-  .rwy-icao { color:var(--sky); letter-spacing:0.5px; }
+  .rwy-bottom { margin-top:6px; padding-top:6px; border-top:1.5px dashed #64748b; cursor:pointer; border-radius:0 0 6px 6px; transition:background 0.12s ease; }
+  .rwy-bottom:active { background:rgba(56,189,248,0.12); }
+  .rwy-footer { display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:0.75em; font-weight:800; }
+  .rwy-freq { color:#cbd5e1; }
+  .rwy-more { color:var(--sky); background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.88em; }
+  .rwy-cond { font-weight:800; font-size:0.87em; }
+  .ap-sec { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  .ap-sec-hdr { font-size:10px; font-weight:800; color:var(--sky); letter-spacing:0.5px; margin-bottom:5px; }
+  .ap-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px 10px; font-size:11.5px; }
+  .ap-row { display:flex; justify-content:space-between; font-size:11.5px; padding:2px 0; border-bottom:1px solid rgba(51,65,85,0.45); }
+  .ap-row:last-child { border-bottom:none; }
   .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; letter-spacing:0.3px; }
   .best-tag.caution { background:rgba(250,204,21,0.18); color:var(--amber); border-color:rgba(250,204,21,0.45); }
   .best-tag.warning { background:rgba(248,113,113,0.2); color:var(--red); border-color:rgba(248,113,113,0.5); }
@@ -436,7 +513,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-xw { font-weight:700; margin-top:2px; font-size:0.87em; }
   .rwy-hw { margin-top:2px; font-size:0.8em; }
   .rwy-temp { margin-top:4px; font-size:0.78em; color:#cbd5e1; line-height:1.35; }
-  .rwy-cond { margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); font-weight:800; font-size:0.87em; }
   .rwy-desc { font-size:0.75em; color:var(--muted); margin-top:2px; }
   .rwy-top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
   .rwy-top > div:first-child { min-width:0; }
@@ -590,6 +666,35 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
+  <!-- Airport Comms, Runways & Twilight Modal -->
+  <div class="rose-backdrop" id="apModal" onclick="if(event.target===this) closeApModal()">
+    <div class="rose-modal" style="max-height:86vh; overflow-y:auto;">
+      <div class="rose-hdr">
+        <div>
+          <div class="rose-title" id="apModalTitle">BIRK — REYKJAVIK</div>
+          <div class="rose-sub" id="apModalSub">ELEV 48 FT • 64.13°N 021.94°W</div>
+        </div>
+        <button class="rose-close" onclick="closeApModal()" aria-label="Close">✕</button>
+      </div>
+      <div class="ap-sec">
+        <div class="ap-sec-hdr">DAYLIGHT &amp; CIVIL TWILIGHT (UTC TODAY)</div>
+        <div class="ap-grid" id="apSolarGrid"></div>
+      </div>
+      <div class="ap-sec">
+        <div class="ap-sec-hdr">FREQUENCIES</div>
+        <div class="ap-grid" id="apFreqGrid"></div>
+      </div>
+      <div class="ap-sec">
+        <div class="ap-sec-hdr">RUNWAYS &amp; DIMENSIONS</div>
+        <div id="apRwyList"></div>
+      </div>
+      <div class="ap-sec" id="apSnowSec" style="display:none; margin-bottom:0;">
+        <div class="ap-sec-hdr" style="color:var(--amber);">ACTIVE SNOWTAM</div>
+        <div id="apSnowTxt" style="font-size:11px; line-height:1.4; color:#fde047; overflow-wrap:anywhere;"></div>
+      </div>
+    </div>
+  </div>
+  
   <script>
   let state = {
     viewMode: "SINGLE",
@@ -685,6 +790,90 @@ MOBILE_HTML = """<!DOCTYPE html>
 
   function closeInfoModal() {
     document.getElementById("infoModal").classList.remove("open");
+  }
+  function calcSolarTimesUtc(lat, lon) {
+    if (lat == null || lon == null) return null;
+    const now = new Date();
+    const start = Date.UTC(now.getUTCFullYear(), 0, 0);
+    const doy = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - start) / 86400000);
+    const rad = Math.PI / 180;
+    const gamma = (2 * Math.PI / 365) * (doy - 1);
+    const eqtime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+    const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma) - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma) - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+
+    function eventUtc(zenithDeg, isRise) {
+      const cosHa = (Math.cos(zenithDeg * rad) / (Math.cos(lat * rad) * Math.cos(decl))) - Math.tan(lat * rad) * Math.tan(decl);
+      if (cosHa > 1) return "NONE";
+      if (cosHa < -1) return "24HR";
+      const haDeg = Math.acos(cosHa) / rad;
+      const mins = 720 - 4 * (lon + (isRise ? haDeg : -haDeg)) - eqtime;
+      const total = ((Math.round(mins) % 1440) + 1440) % 1440;
+      const hh = String(Math.floor(total / 60)).padStart(2, "0");
+      const mm = String(total % 60).padStart(2, "0");
+      return `${hh}:${mm}Z`;
+    }
+
+    return {
+      dawn: eventUtc(96, true),
+      rise: eventUtc(90.833, true),
+      set: eventUtc(90.833, false),
+      dusk: eventUtc(96, false),
+    };
+  }
+
+  function openApModal(icao) {
+    const d = state.data || {};
+    const info = (d.airport_info || {})[icao] || {};
+    const metar = (d.metar_map || {})[icao] || {};
+    const snow = (d.snowtam_map || {})[icao] || {};
+
+    const name = info.name || metar.name || icao;
+    const lat = info.lat != null ? info.lat : metar.lat;
+    const lon = info.lon != null ? info.lon : metar.lon;
+    const elevFt = info.elev_ft != null ? info.elev_ft : (metar.elev != null ? Math.round(metar.elev * 3.28084) : null);
+
+    document.getElementById("apModalTitle").textContent = `${icao} — ${name.toUpperCase()}`;
+    const coordStr = (lat != null && lon != null)
+      ? `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "W"}`
+      : "";
+    document.getElementById("apModalSub").textContent = [elevFt != null ? `ELEV ${elevFt} FT` : "", coordStr].filter(Boolean).join(" • ") || "AIRPORT DETAILS";
+
+    const solar = calcSolarTimesUtc(lat, lon);
+    document.getElementById("apSolarGrid").innerHTML = solar
+      ? `<div><span class="lbl">CIVIL DAWN:</span> <strong>${solar.dawn}</strong></div>
+         <div><span class="lbl">SUNRISE:</span> <strong>${solar.rise}</strong></div>
+         <div><span class="lbl">SUNSET:</span> <strong>${solar.set}</strong></div>
+         <div><span class="lbl">CIVIL DUSK:</span> <strong>${solar.dusk}</strong></div>`
+      : `<div style="color:var(--muted);">Coordinates unavailable</div>`;
+
+    const freqs = info.freqs && info.freqs.length
+      ? info.freqs
+      : (((d.freq_cache || {})[icao]) ? [((d.freq_cache || {})[icao]).split(" ")] : []);
+    document.getElementById("apFreqGrid").innerHTML = freqs.length
+      ? freqs.map(([t, f]) => `<div><span class="lbl">${t}:</span> <strong>${f || ""}</strong></div>`).join("")
+      : `<div style="color:var(--muted);">No frequencies listed</div>`;
+
+    const rwys = info.rwys && info.rwys.length ? info.rwys : [];
+    document.getElementById("apRwyList").innerHTML = rwys.length
+      ? rwys.map(([rid, lm, wm, surf]) => {
+          const dimTxt = (lm && wm) ? `${lm} × ${wm}m (${Math.round(lm * 3.28084)}ft)` : "";
+          return `<div class="ap-row"><strong>RWY ${rid}</strong><span>${dimTxt} ${surf ? "• " + surf : ""}</span></div>`;
+        }).join("")
+      : `<div style="font-size:11.5px; color:var(--muted);">Runway dimensions not cached for this field</div>`;
+
+    const snowSec = document.getElementById("apSnowSec");
+    if (snow.raw) {
+      snowSec.style.display = "block";
+      document.getElementById("apSnowTxt").textContent = snow.raw;
+    } else {
+      snowSec.style.display = "none";
+    }
+
+    document.getElementById("apModal").classList.add("open");
+  }
+
+  function closeApModal() {
+    document.getElementById("apModal").classList.remove("open");
   }
 
   function saveCustomLimits() {
@@ -885,7 +1074,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     const condHtml = cond
       ? `<div class="rwy-cond" style="color:${codeColor(cond.codes)}">RWYCC: ${cond.codes}</div><div class="rwy-desc">${cond.desc}</div>`
-      : (icao.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : "");
+      : (icao.startsWith("BI") ? `<div class="rwy-cond" style="color:var(--green)">RWYCC: 6/6/6</div><div class="rwy-desc">DRY / NO SNOWTAM</div>` : `<div class="rwy-desc">TAP FOR COMMS &amp; FIELD INFO</div>`);
     const arrowDeg = typeof rd === "number" ? (rd - hdg + 360) % 360 : 0;
     const arrowSvg = (typeof rd === "number" && wsp > 0)
       ? `<g transform="rotate(${arrowDeg} 18 18)"><line x1="18" y1="7" x2="18" y2="27" stroke="${dialCol}" stroke-width="2.5" stroke-linecap="round" /><polygon points="18,30 13.5,22 22.5,22" fill="${dialCol}" /></g>`
@@ -902,7 +1091,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     const card = document.createElement("div");
     card.className = "rwy-card";
-    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div>${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-icao">${icao}</span></div>`;
+    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div><div class="rwy-bottom" onclick="openApModal('${icao}')" role="button" tabindex="0" aria-label="Open airport frequencies and info">${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-more">${icao} • MORE ↗</span></div></div>`;
     return card;
   }
 
@@ -1269,7 +1458,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v29";
+const CACHE_NAME = "iceland-dispatch-v30";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
