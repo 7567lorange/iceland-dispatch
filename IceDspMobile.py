@@ -1284,10 +1284,10 @@ MOBILE_HTML = """<!DOCTYPE html>
     const d = state.data || {};
     const metar = (d.metar_map || {})[icao] || {};
     const raw = String(metar.rawOb || "").toUpperCase();
-    if (/\b(-|\+|VC)?(SH)?(SN|SG|GS|GR|PL|IC|BLSN|DRSN)\b/.test(raw)) return "SNOW";
-    if (/\b(-|\+|VC)?(TS|SH)?(RA|DZ|FZRA|FZDZ)\b/.test(raw)) return "RAIN";
+    if (/(?:^|\s)(?:-|\+|VC)?(?:SH|BL|DR)?(?:SN|SG|GS|GR|PL|IC)(?:\s|$)/.test(raw)) return "SNOW";
+    if (/(?:^|\s)(?:-|\+|VC)?(?:TS|SH|FZ)?(?:RA|DZ)(?:\s|$)/.test(raw)) return "RAIN";
     const temp = metar.temp;
-    if (/\b(BR|FG)\b/.test(raw)) return (typeof temp === "number" && temp <= 1) ? "SNOW" : "RAIN";
+    if (/(?:^|\s)(?:BR|FG)(?:\s|$)/.test(raw)) return (typeof temp === "number" && temp <= 1) ? "SNOW" : "RAIN";
     return "CLEAR";
   }
 
