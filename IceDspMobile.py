@@ -1235,7 +1235,11 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
     const feed = document.getElementById("feedArea");
     feed.innerHTML = "";
-    d.airports.forEach(icao => {
+    const selectedCode = !isAll ? (slots[state.activeSlot] || d.dest) : null;
+    const orderedFeedAirports = (selectedCode && d.airports.includes(selectedCode))
+      ? [selectedCode, ...d.airports.filter(c => c !== selectedCode)]
+      : d.airports;
+    orderedFeedAirports.forEach(icao => {
       const mObj = (d.metar_map || {})[icao] || {};
       const m = mObj.rawOb || "No METAR";
       const cat = mObj.fltCat || "";
@@ -1633,7 +1637,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
           ctx.save();
           if (wxAnimState.wxType === "SNOW") {
-            ctx.strokeStyle = "rgba(226, 232, 240, 0.28)";
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
             ctx.lineWidth = Math.max(1, 1.1 * dpr);
             wxAnimState.particles.forEach(p => {
               p.x = (p.x + vx * p.drift + 1) % 1;
@@ -1798,7 +1802,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v34";
+const CACHE_NAME = "iceland-dispatch-v35";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
