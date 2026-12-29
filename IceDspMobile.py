@@ -1423,6 +1423,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     const svg = document.getElementById("roseSvg");
     const colors = ["#38bdf8", "#4ade80", "#facc15", "#f87171"];
     const bins = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
+    const sectorMaxKt = Array(16).fill(0);
     let validDirCount = 0;
     let maxGust = 0;
     let maxXw = 0;
@@ -1440,19 +1441,27 @@ MOBILE_HTML = """<!DOCTYPE html>
         const sector = Math.round(((s.wdir % 360) + 360) % 360 / 22.5) % 16;
         const bIdx = eff < 10 ? 0 : (eff < 20 ? 1 : (eff < 30 ? 2 : 3));
         bins[sector][bIdx] += 1;
+        if (eff > sectorMaxKt[sector]) sectorMaxKt[sector] = eff;
       }
     });
 
     const maxBinTotal = Math.max(1, ...bins.map(b => b.reduce((a, c) => a + c, 0)));
     const maxPct = Math.round((maxBinTotal / Math.max(1, validDirCount)) * 100);
     const nmLabels = ["5 NM", "10 NM", "15 NM"];
+    const nwRad = (-135 * Math.PI) / 180;
+    const swRad = (135 * Math.PI) / 180;
 
     let html = "";
     [32, 64, 96].forEach((r, idx) => {
       html += `<circle cx="0" cy="0" r="${r}" fill="none" stroke="#334155" stroke-width="1.1" stroke-dasharray="${idx === 2 ? 'none' : '3,3'}" />`;
       const ringPct = Math.max(1, Math.round((maxPct * (idx + 1)) / 3));
-      html += `<text x="3" y="${-r + 10}" fill="#94a3b8" font-size="8" font-family="monospace">${ringPct}%</text>`;
-      html += `<text x="-4" y="${r - 3}" text-anchor="end" fill="#38bdf8" opacity="0.8" font-size="7.5" font-weight="700" font-family="monospace">${nmLabels[idx]}</text>`;
+      const px = ((r - 3) * Math.cos(nwRad)).toFixed(1);
+      const py = ((r - 3) * Math.sin(nwRad)).toFixed(1);
+      html += `<text x="${px}" y="${py}" text-anchor="end" fill="#94a3b8" font-size="7.5" font-family="monospace">${ringPct}%</text>`;
+
+      const nx = ((r - 3) * Math.cos(swRad)).toFixed(1);
+      const ny = ((r - 3) * Math.sin(swRad) + 7).toFixed(1);
+      html += `<text x="${nx}" y="${ny}" text-anchor="end" fill="#38bdf8" opacity="0.85" font-size="7.5" font-weight="700" font-family="monospace">${nmLabels[idx]}</text>`;
     });
 
     html += `<line x1="-122" y1="0" x2="122" y2="0" stroke="#1e293b" stroke-width="1" />`;
@@ -1464,6 +1473,9 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     const halfSpan = 8.5 * Math.PI / 180;
     const maxRadiusSpan = 88;
+    const oppHdg = (hdg + 180) % 360;
+    const angleDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+
     bins.forEach((buckets, sIdx) => {
       const total = buckets.reduce((a, c) => a + c, 0);
       if (total <= 0) return;
@@ -1484,6 +1496,17 @@ MOBILE_HTML = """<!DOCTYPE html>
         html += `<path d="M ${x1} ${y1} L ${x2} ${y2} A ${r1} ${r1} 0 0 1 ${x3} ${y3} L ${x4} ${y4} A ${r0} ${r0} 0 0 0 ${x1} ${y1} Z" fill="${colors[bIdx]}" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.8" />`;
         r0 = r1;
       });
+
+      const kt = sectorMaxKt[sIdx];
+      if (kt > 0 && (total === maxBinTotal || total / Math.max(1, validDirCount) >= 0.2)) {
+        const nearRwyBadge = r0 > 66 && (angleDiff(deg, hdg) < 18 || angleDiff(deg, oppHdg) < 18);
+        const lblRad = nearRwyBadge ? centerRad - 0.24 : centerRad;
+        const lblR = nearRwyBadge ? Math.min(76, r0 - 4) : Math.min(104, r0 + 10);
+        const lx = (lblR * Math.cos(lblRad)).toFixed(1);
+        const ly = (lblR * Math.sin(lblRad) + 3).toFixed(1);
+        const ktCol = kt >= 30 ? "#f87171" : (kt >= 20 ? "#facc15" : (kt >= 10 ? "#4ade80" : "#38bdf8"));
+        html += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${ktCol}" stroke="#0f172a" stroke-width="2.5" paint-order="stroke" font-size="8" font-weight="800" font-family="monospace">${kt}kt</text>`;
+      }
     });
 
     const rwyNumStr = rwyName.replace(/^RWY\s+/i, "");
@@ -1519,7 +1542,6 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     renderSpeedSparkline(samples);
   }
-
   function drawSnowflake(ctx, x, y, r, rot) {
     ctx.save();
     ctx.translate(x, y);
@@ -1776,7 +1798,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v33";
+const CACHE_NAME = "iceland-dispatch-v34";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
