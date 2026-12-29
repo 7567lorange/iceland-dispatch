@@ -1413,11 +1413,11 @@ MOBILE_HTML = """<!DOCTYPE html>
       }
     }
 
-    const latest = samples[samples.length - 1] || {};
     const liveEv = state.data ? evaluateRunway(icao, rwyName, hdg) : {};
     const latest = [...samples].sort((a, b) => a.ts - b.ts).pop() || {};
     wxAnimState.windDir = typeof liveEv.rd === "number" ? liveEv.rd : (typeof latest.wdir === "number" ? latest.wdir : hdg);
     wxAnimState.windSpd = (liveEv.wgs || liveEv.wsp) || (latest.wgst || latest.wspd || 0);
+    wxAnimState.wxType = detectWeatherType(icao);
 
     document.getElementById("roseSub").textContent = `LAST ${mins} MIN • ${source} • WX: ${wxAnimState.wxType}`;
     renderRoseSvg(samples, rwyName, hdg);
@@ -1803,7 +1803,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v38";
+const CACHE_NAME = "iceland-dispatch-v39";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
