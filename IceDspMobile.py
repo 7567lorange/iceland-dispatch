@@ -16,6 +16,7 @@ import urllib.request
 import zlib
 
 import certifi
+SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 FALLBACK_RUNWAYS = {
     "BIKF": [["RWY 01", 360], ["RWY 19", 180], ["RWY 10", 90], ["RWY 28", 270]],
@@ -145,17 +146,14 @@ def fetch_json(endpoint, params=None):
         query += "&" + "&".join(f"{k}={v}" for k, v in params.items() if v)
     url = base + query
     req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
-    context = ssl.create_default_context(cafile=certifi.where())
     try:
-        with urllib.request.urlopen(req, timeout=12, context=context) as resp:
+        with urllib.request.urlopen(req, timeout=10, context=SSL_CONTEXT) as resp:
             if resp.status == 204:
                 return []
             raw = resp.read().decode("utf-8").strip()
             return json.loads(raw) if raw else []
-    except urllib.error.HTTPError as e:
-        if e.code == 204:
-            return []
-        raise
+    except Exception:
+        return []
 
 
 def fetch_isavia_snowtams():
@@ -2178,7 +2176,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v51";
+const CACHE_NAME = "iceland-dispatch-v52";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -2265,6 +2263,15 @@ MANIFEST_JSON = json.dumps({
 
 class MobileHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        try:
+            self._handle_get()
+        except Exception as e:
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
+
+    def _handle_get(self):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/icon.png":
             body = ICON_PNG
@@ -2307,7 +2314,6 @@ class MobileHandler(BaseHTTPRequestHandler):
             else:
                 self.send_response(204)
                 self.end_headers()
-
         elif parsed.path == "/api/windrose":
             qs = urllib.parse.parse_qs(parsed.query)
             icao = qs.get("icao", ["BIKF"])[0].upper().strip()
@@ -2344,7 +2350,6 @@ class MobileHandler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
-
 
 if __name__ == "__main__":
     threading.Thread(target=background_awos_loop, daemon=True).start()
