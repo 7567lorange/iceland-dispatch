@@ -877,17 +877,53 @@ MOBILE_HTML = """<!DOCTYPE html>
       ? { cautionXw: 25, maxXw: 35 }
       : { cautionXw: 15, maxXw: 20 };
   }
+  let modalHistoryPushed = false;
+
+  function pushModalHistory() {
+    if (!modalHistoryPushed) {
+      history.pushState({ modalOpen: true }, "");
+      modalHistoryPushed = true;
+    }
+  }
+
+  function popModalHistory() {
+    if (modalHistoryPushed) {
+      modalHistoryPushed = false;
+      history.back();
+    }
+  }
+
+  function hideAllModalsOnly() {
+    ["roseModal", "infoModal", "apModal"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("open");
+    });
+    if (wxAnimState.rafId) {
+      cancelAnimationFrame(wxAnimState.rafId);
+      wxAnimState.rafId = null;
+    }
+  }
+
+  window.addEventListener("popstate", () => {
+    if (modalHistoryPushed) {
+      modalHistoryPushed = false;
+      hideAllModalsOnly();
+    }
+  });
 
   function openInfoModal() {
     const { cautionXw, maxXw } = getCrosswindLimits();
     document.getElementById("custCautionInp").value = cautionXw;
     document.getElementById("custMaxInp").value = maxXw;
     document.getElementById("infoModal").classList.add("open");
+    pushModalHistory();
   }
 
   function closeInfoModal() {
-    document.getElementById("infoModal").classList.remove("open");
+    hideAllModalsOnly();
+    popModalHistory();
   }
+
   function calcSolarTimesUtc(lat, lon) {
     if (lat == null || lon == null) return null;
     const now = new Date();
@@ -967,10 +1003,12 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
 
     document.getElementById("apModal").classList.add("open");
+    pushModalHistory();
   }
 
   function closeApModal() {
-    document.getElementById("apModal").classList.remove("open");
+    hideAllModalsOnly();
+    popModalHistory();
   }
 
   function saveCustomLimits() {
@@ -1330,26 +1368,17 @@ MOBILE_HTML = """<!DOCTYPE html>
     const badge = document.getElementById("radarTsBadge");
     if (badge) badge.textContent = "RDR: LOADING...";
     document.getElementById("roseModal").classList.add("open");
+    pushModalHistory();
     updateRoseTfButtons();
     startWxCanvasLoop();
     loadAndRenderWindRose();
   }
 
-
   function closeWindRose() {
-    document.getElementById("roseModal").classList.remove("open");
-    if (wxAnimState.rafId) {
-      cancelAnimationFrame(wxAnimState.rafId);
-      wxAnimState.rafId = null;
-    }
+    hideAllModalsOnly();
+    popModalHistory();
   }
 
-  function setRoseMins(mins) {
-    state.roseCtx.mins = mins;
-    wxAnimState.frameIdx = 0;
-    updateRoseTfButtons();
-    loadAndRenderWindRose();
-  }
 
   function updateRoseTfButtons() {
     [15, 30, 60].forEach(m => {
@@ -1845,7 +1874,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v44";
+const CACHE_NAME = "iceland-dispatch-v45";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
