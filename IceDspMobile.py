@@ -578,11 +578,20 @@ MOBILE_HTML = """<!DOCTYPE html>
   .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
   .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
-  .rwy-zoom-wrap { width:100%; max-width:520px; position:relative; }
+  .rwy-zoom-wrap { width:100%; max-width:540px; position:relative; }
   .rwy-zoom-wrap .rwy-card { font-size:1.85em; padding:22px 18px; min-height:72vh; justify-content:space-between; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
   .rwy-zoom-wrap .wind-dial { width:118px; height:118px; }
   .rwy-zoom-wrap .wind-dial svg { width:98px; height:98px; }
   .rwy-zoom-close { position:absolute; top:-12px; right:-8px; z-index:10; background:#334155; border:2px solid var(--sky); color:#f8fafc; width:34px; height:34px; border-radius:50%; font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.6); }
+
+  .ap-modal-large { max-width:540px; min-height:76vh; max-height:92vh; display:flex; flex-direction:column; justify-content:space-between; padding:18px; border:2px solid var(--sky); }
+  .ap-modal-large .rose-title { font-size:18px; }
+  .ap-modal-large .rose-sub { font-size:13px; }
+  .ap-modal-large .ap-sec { padding:12px 14px; margin-bottom:10px; }
+  .ap-modal-large .ap-sec-hdr { font-size:12px; margin-bottom:8px; }
+  .ap-modal-large .ap-grid, .ap-modal-large .ap-row { font-size:15px; padding:4px 0; }
+  .ap-modal-large #apSnowTxt { font-size:13.5px !important; line-height:1.45 !important; }
+font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.6); }
 
   @media (min-width: 700px) {
     .rose-modal { max-width:560px; padding:20px; }
@@ -881,8 +890,9 @@ MOBILE_HTML = """<!DOCTYPE html>
     </div>
   </div>
   <!-- Airport Comms, Runways & Twilight Modal -->
+  <!-- Airport Comms, Runways & Twilight Modal -->
   <div class="rose-backdrop" id="apModal" onclick="if(event.target===this) closeApModal()">
-    <div class="rose-modal" style="max-height:86vh; overflow-y:auto;">
+    <div class="rose-modal ap-modal-large" style="overflow-y:auto;">
       <div class="rose-hdr">
         <div>
           <div class="rose-title" id="apModalTitle">BIRK — REYKJAVIK</div>
@@ -2176,7 +2186,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v53";
+const CACHE_NAME = "iceland-dispatch-v54";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
