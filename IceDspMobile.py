@@ -617,6 +617,13 @@ MOBILE_HTML = """<!DOCTYPE html>
   .cat-MVFR { background:rgba(56,189,248,0.18); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); }
   .cat-IFR { background:rgba(248,113,113,0.2); color:#f87171; border:1px solid rgba(248,113,113,0.5); }
   .cat-LIFR { background:rgba(232,121,249,0.2); color:#e879f9; border:1px solid rgba(232,121,249,0.5); }
+  .flt-cat { display:inline-block; padding:2px 8px; border-radius:5px; font-size:0.84em; font-weight:800; margin-left:6px; letter-spacing:0.4px; cursor:pointer; }
+  .flt-cat:active { transform:scale(0.95); }
+  .cat-row { display:flex; align-items:center; gap:12px; background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .cat-row.active-cat { border:2px solid var(--sky); background:rgba(56,189,248,0.1); box-shadow:0 0 14px rgba(56,189,248,0.18); }
+  .cat-pill { min-width:54px; text-align:center; padding:5px 0; border-radius:6px; font-weight:800; font-size:13px; letter-spacing:0.5px; flex-shrink:0; }
+  .cat-vals { font-weight:800; font-size:14px; color:#f8fafc; }
+  .cat-sub { font-size:12px; color:var(--muted); margin-top:2px; }
   .lbl { color:var(--muted); font-weight:700; }
   .snowtam { color:#fde047; margin-top:4px; }
 </style></head><body>
@@ -720,7 +727,39 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-  <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
+  <div class="rose-backdrop" id="catModal" onclick="if(event.target===this) closeCatModal()">
+    <div class="rose-modal">
+      <div class="rose-hdr">
+        <div>
+          <div class="rose-title">FLIGHT CATEGORIES</div>
+          <div class="rose-sub">CEILING &amp; VISIBILITY THRESHOLDS</div>
+        </div>
+        <button class="rose-close" onclick="closeCatModal()" aria-label="Close">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px; flex:1; justify-content:center;">
+        <div class="cat-row" id="catRowVFR">
+          <span class="cat-pill cat-VFR">VFR</span>
+          <div><div class="cat-vals">&gt; 3,000 ft AGL • &gt; 5 SM (8 km)</div><div class="cat-sub">Visual Flight Rules</div></div>
+        </div>
+        <div class="cat-row" id="catRowMVFR">
+          <span class="cat-pill cat-MVFR">MVFR</span>
+          <div><div class="cat-vals">1,000–3,000 ft • 3–5 SM (5–8 km)</div><div class="cat-sub">Marginal Visual Flight Rules</div></div>
+        </div>
+        <div class="cat-row" id="catRowIFR">
+          <span class="cat-pill cat-IFR">IFR</span>
+          <div><div class="cat-vals">500–999 ft • 1–3 SM (1.6–5 km)</div><div class="cat-sub">Instrument Flight Rules</div></div>
+        </div>
+        <div class="cat-row" id="catRowLIFR">
+          <span class="cat-pill cat-LIFR">LIFR</span>
+          <div><div class="cat-vals">&lt; 500 ft • &lt; 1 SM (&lt; 1.6 km)</div><div class="cat-sub">Low Instrument Flight Rules</div></div>
+        </div>
+      </div>
+      <div class="ap-sec" style="margin-bottom:0; margin-top:10px; font-size:12px; line-height:1.45; color:#cbd5e1;">
+        <strong style="color:var(--sky);">RULE:</strong> Worst factor wins (ceiling or visibility). ICAO/Iceland METARs report visibility in meters (e.g., <code style="color:#f8fafc;">9999</code> = ≥10 km).
+      </div>
+    </div>
+  </div>
+    <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
     <div class="rose-modal">
       <div class="rose-hdr">
         <div>
@@ -1027,7 +1066,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function hideAllModalsOnly() {
-    ["roseModal", "infoModal", "apModal", "calcModal", "rwyZoomModal"].forEach(id => {
+    ["roseModal", "infoModal", "apModal", "calcModal", "rwyZoomModal", "catModal"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.remove("open");
     });
@@ -1062,6 +1101,20 @@ MOBILE_HTML = """<!DOCTYPE html>
     hideAllModalsOnly();
     popModalHistory();
   }
+
+function openCatModal(cat) {
+  ["VFR", "MVFR", "IFR", "LIFR"].forEach(c => {
+    const row = document.getElementById("catRow" + c);
+    if (row) row.classList.toggle("active-cat", c === cat);
+  });
+  document.getElementById("catModal").classList.add("open");
+  pushModalHistory();
+}
+
+function closeCatModal() {
+  hideAllModalsOnly();
+  popModalHistory();
+}
 
   function renderZoomedRunway() {
     if (!state.zoomCtx || !state.data) return;
@@ -1609,7 +1662,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       const mObj = (d.metar_map || {})[icao] || {};
       const m = mObj.rawOb || "No METAR";
       const cat = mObj.fltCat || "";
-      const catHtml = cat ? `<span class="flt-cat cat-${cat}">${cat}</span>` : "";
+      const catHtml = cat ? `<span class="flt-cat cat-${cat}" onclick="openCatModal('${cat}')" role="button" tabindex="0" title="Tap for flight category thresholds">${cat}</span>` : "";
       const tf = ((d.taf_map || {})[icao] || {}).rawTAF || "No TAF";
       const s = ((d.snowtam_map || {})[icao] || {}).raw || "";
       const div = document.createElement("div");
@@ -2176,7 +2229,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v60";
+const CACHE_NAME = "iceland-dispatch-v61";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
