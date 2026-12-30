@@ -591,7 +591,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .ap-modal-large .ap-sec-hdr { font-size:12px; margin-bottom:8px; }
   .ap-modal-large .ap-grid, .ap-modal-large .ap-row { font-size:15px; padding:4px 0; }
   .ap-modal-large #apSnowTxt { font-size:13.5px !important; line-height:1.45 !important; }
-font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.6); }
 
   @media (min-width: 700px) {
     .rose-modal { max-width:560px; padding:20px; }
@@ -1008,16 +1007,24 @@ font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,
   }
 
   let modalHistoryPushed = false;
+  let rootGuardArmed = false;
 
-  // Keep a base history state so pressing Back on the main screen never blanks the PWA
-  try {
-    if (!history.state || !history.state.rootGuard) {
+  function armRootHistoryGuard() {
+    if (rootGuardArmed) return;
+    rootGuardArmed = true;
+    try {
       history.replaceState({ rootGuard: true }, "");
       history.pushState({ rootGuard: true, mainScreen: true }, "");
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
+
+  // Mobile browsers require a user tap/gesture before honoring pushState
+  ["pointerdown", "touchstart", "click", "keydown"].forEach(evt => {
+    window.addEventListener(evt, armRootHistoryGuard, { once: true, capture: true, passive: true });
+  });
 
   function pushModalHistory() {
+    armRootHistoryGuard();
     if (!modalHistoryPushed) {
       history.pushState({ modalOpen: true }, "");
       modalHistoryPushed = true;
@@ -1047,8 +1054,7 @@ font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,
     if (modalHistoryPushed) {
       modalHistoryPushed = false;
       hideAllModalsOnly();
-    } else {
-      // User pressed Back on the main screen: stay on main screen and re-arm the guard
+    } else if (rootGuardArmed) {
       hideAllModalsOnly();
       try {
         history.pushState({ rootGuard: true, mainScreen: true }, "");
@@ -2200,24 +2206,18 @@ font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v54";
+const CACHE_NAME = "iceland-dispatch-v56";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
 });
-self.addEventListener("fetch", e => {
-  const url = new URL(e.request.url);
-  if (url.pathname === "/api/briefing") {
-    e.respondWith(
-      fetch(e.request).then(res => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
-        return res;
-      }).catch(() => caches.match(e.request))
-    );
     return;
   }
   if (url.pathname === "/api/windrose") {
