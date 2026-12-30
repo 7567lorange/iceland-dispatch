@@ -526,11 +526,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-freq { color:#cbd5e1; }
   .rwy-more { color:var(--sky); background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.88em; }
   .rwy-cond { font-weight:800; font-size:0.87em; }
-  .ap-sec { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
-  .ap-sec-hdr { font-size:10px; font-weight:800; color:var(--sky); letter-spacing:0.5px; margin-bottom:5px; }
-  .ap-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px 10px; font-size:11.5px; }
-  .ap-row { display:flex; justify-content:space-between; font-size:11.5px; padding:2px 0; border-bottom:1px solid rgba(51,65,85,0.45); }
-  .ap-row:last-child { border-bottom:none; }
   .best-tag { display:inline-block; background:rgba(56,189,248,0.16); color:var(--sky); border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 5px; font-size:0.68em; font-weight:800; margin-bottom:3px; letter-spacing:0.3px; }
   .best-tag.caution { background:rgba(250,204,21,0.18); color:var(--amber); border-color:rgba(250,204,21,0.45); }
   .best-tag.warning { background:rgba(248,113,113,0.2); color:var(--red); border-color:rgba(248,113,113,0.5); }
@@ -538,15 +533,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:3px 6px; font-size:11px; border-radius:6px; cursor:pointer; }
   .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
   .info-btn { background:#1e293b; color:var(--sky); border:1px solid #475569; border-radius:6px; padding:3px 6px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:11px; cursor:pointer; }
-  .info-list { font-size:11.5px; line-height:1.45; color:#cbd5e1; margin-bottom:10px; }
-  .info-list div { margin-bottom:6px; }
-  .limit-box { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:9px; margin-bottom:8px; }
-  .limit-row { display:flex; gap:8px; margin-top:6px; }
-  .limit-row input, .calc-inp { width:100%; background:#1e293b; border:1px solid #475569; border-radius:6px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; padding:14px 6px 4px; text-align:center; }
-  .calc-res { display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(51,65,85,0.45); font-size:12px; }
-  .calc-res:last-child { border-bottom:none; }
-  .limit-actions { display:flex; gap:6px; margin-top:8px; }
-  .limit-actions .btn { flex:1; padding:7px 8px; font-size:12px; }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 6px 12px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:7px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12px; line-height:1.35; }
   .wind-row { display:flex; align-items:center; gap:6px; }
@@ -570,61 +556,44 @@ MOBILE_HTML = """<!DOCTYPE html>
   .wind-dial .s-lbl { bottom:-5px; color:#cbd5e1; border:1px solid rgba(56,189,248,0.45); }
   .rose-backdrop { position:fixed; inset:0; background:rgba(2,6,23,0.84); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:12px; z-index:200; }
   .rose-backdrop.open { display:flex; }
-  .rose-modal { width:100%; max-width:370px; background:var(--panel); border:1px solid #475569; border-radius:14px; padding:14px; box-shadow:0 18px 40px rgba(0,0,0,0.7); font-family:"SF Mono",Menlo,monospace; transition:max-width 0.2s ease; }
-  .rose-hdr { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; }
-  .rose-title { font-weight:800; font-size:14px; color:#f8fafc; }
-  .rose-sub { font-size:10.5px; color:var(--muted); margin-top:2px; }
+  .rose-modal { width:94vw; max-width:480px; height:76vh; max-height:88vh; background:var(--panel); border:2px solid var(--sky); border-radius:14px; padding:18px 16px; box-shadow:0 20px 50px rgba(0,0,0,0.85); font-family:"SF Mono",Menlo,monospace; display:flex; flex-direction:column; justify-content:space-between; overflow-y:auto; }
+  .rose-hdr { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; flex-shrink:0; }
+  .rose-title { font-weight:800; font-size:17px; color:#f8fafc; }
+  .rose-sub { font-size:11.5px; color:var(--muted); margin-top:2px; }
   .rose-hdr-btns { display:flex; align-items:center; gap:6px; flex-shrink:0; }
-  .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap; }
+  .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:5px 8px; font-family:"SF Mono",Menlo,monospace; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
-  .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
-  .rwy-zoom-wrap { width:100%; max-width:540px; position:relative; }
-  .rwy-zoom-wrap .rwy-card { font-size:1.85em; padding:22px 18px; min-height:72vh; justify-content:space-between; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
+  .rose-close { background:#334155; border:none; color:#f8fafc; width:34px; height:34px; border-radius:50%; font-weight:800; cursor:pointer; font-size:16px; flex-shrink:0; }
+  .rwy-zoom-wrap { width:94vw; max-width:480px; position:relative; }
+  .rwy-zoom-wrap .rwy-card { font-size:1.85em; padding:22px 18px; height:76vh; max-height:88vh; justify-content:space-between; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
   .rwy-zoom-wrap .wind-dial { width:118px; height:118px; }
   .rwy-zoom-wrap .wind-dial svg { width:98px; height:98px; }
   .rwy-zoom-close { position:absolute; top:-12px; right:-8px; z-index:10; background:#334155; border:2px solid var(--sky); color:#f8fafc; width:34px; height:34px; border-radius:50%; font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.6); }
-
-  .ap-modal-large { max-width:540px; min-height:76vh; max-height:92vh; display:flex; flex-direction:column; justify-content:space-between; padding:18px; border:2px solid var(--sky); }
-  .ap-modal-large .rose-title { font-size:18px; }
-  .ap-modal-large .rose-sub { font-size:13px; }
-  .ap-modal-large .ap-sec { padding:12px 14px; margin-bottom:10px; }
-  .ap-modal-large .ap-sec-hdr { font-size:12px; margin-bottom:8px; }
-  .ap-modal-large .ap-grid, .ap-modal-large .ap-row { font-size:15px; padding:4px 0; }
-  .ap-modal-large #apSnowTxt { font-size:13.5px !important; line-height:1.45 !important; }
-
-  @media (min-width: 700px) {
-    .rose-modal { max-width:560px; padding:20px; }
-    .rose-title { font-size:17px; }
-    .rose-sub { font-size:12px; }
-    .info-list { font-size:13.5px; line-height:1.55; }
-    .ap-sec { padding:12px 14px; margin-bottom:12px; }
-    .ap-sec-hdr { font-size:11.5px; margin-bottom:8px; }
-    .ap-grid, .ap-row, .calc-res { font-size:13.5px; padding:4px 0; }
-    .limit-box { padding:12px; }
-    .limit-row input, .calc-inp { font-size:15px; padding:16px 8px 6px; }
-    .limit-actions .btn { font-size:13.5px; padding:9px 12px; }
-  }
-
-  @media (min-width: 1024px) {
-    .rose-modal { max-width:680px; padding:24px; }
-    .rose-title { font-size:19px; }
-    .rose-sub { font-size:13px; }
-    .info-list, .ap-grid, .ap-row, .calc-res { font-size:14.5px; }
-    .rose-close { width:34px; height:34px; font-size:17px; }
-  }
-
-  .tf-row { display:flex; gap:6px; margin-bottom:10px; }
-  .tf-btn { flex:1; background:#0f172a; border:1px solid var(--border); color:var(--muted); border-radius:7px; padding:6px 0; font-family:"SF Mono",Menlo,monospace; font-size:12px; font-weight:800; cursor:pointer; }
+  .info-list { font-size:14px; line-height:1.55; color:#cbd5e1; margin-bottom:10px; }
+  .info-list div { margin-bottom:10px; }
+  .ap-sec { background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .ap-sec-hdr { font-size:11.5px; font-weight:800; color:var(--sky); letter-spacing:0.5px; margin-bottom:8px; }
+  .ap-grid, .ap-row, .calc-res { font-size:14.5px; padding:6px 0; }
+  .ap-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px 10px; }
+  .ap-row, .calc-res { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(51,65,85,0.45); }
+  .ap-row:last-child, .calc-res:last-child { border-bottom:none; }
+  .limit-box { background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:0; }
+  .limit-row { display:flex; gap:10px; margin-top:8px; }
+  .limit-row input, .calc-inp { width:100%; background:#1e293b; border:1px solid #475569; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:17px; padding:18px 8px 7px; border-radius:8px; text-align:center; }
+  .limit-actions { display:flex; gap:8px; margin-top:12px; }
+  .limit-actions .btn { flex:1; padding:11px 10px; font-size:14px; }
+  .tf-row { display:flex; gap:8px; margin-bottom:10px; flex-shrink:0; }
+  .tf-btn { flex:1; background:#0f172a; border:1px solid var(--border); color:var(--muted); border-radius:8px; padding:9px 0; font-family:"SF Mono",Menlo,monospace; font-size:13px; font-weight:800; cursor:pointer; }
   .tf-btn.active { background:#0284c7; border-color:var(--sky); color:white; }
-  .rose-canvas { position:relative; display:flex; justify-content:center; align-items:center; background:#0f172a; border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:9px; }
-  .rose-box-sq { aspect-ratio:1 / 1; width:100%; }
+  .rose-canvas { position:relative; display:flex; justify-content:center; align-items:center; background:#0f172a; border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:8px; }
+  .rose-box-sq { aspect-ratio:1 / 1; width:100%; max-height:46vh; margin:0 auto 8px; }
   #wxCanvas { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
   #roseSvg { position:relative; z-index:2; width:100%; height:100%; display:block; }
   .radar-ts-badge { position:absolute; bottom:6px; left:8px; z-index:3; background:rgba(15,23,42,0.78); border:1px solid rgba(71,85,105,0.6); border-radius:4px; padding:2px 6px; font-size:9.5px; color:#cbd5e1; pointer-events:none; }
-  .rose-legend { display:flex; justify-content:space-between; gap:4px; font-size:10px; color:#cbd5e1; margin-bottom:8px; }
+  .rose-legend { display:flex; justify-content:space-between; gap:4px; font-size:11px; color:#cbd5e1; margin-bottom:6px; flex-shrink:0; }
   .leg-item { display:flex; align-items:center; gap:4px; }
   .leg-dot { width:9px; height:9px; border-radius:2px; display:inline-block; }
-  .rose-stats { display:flex; justify-content:space-between; background:#0f172a; border-radius:8px; padding:7px 9px; font-size:11px; color:var(--sky); font-weight:700; }
+  .rose-stats { display:flex; justify-content:space-between; background:#0f172a; border-radius:8px; padding:8px 10px; font-size:12px; color:var(--sky); font-weight:700; flex-shrink:0; }
   .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
   .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:0.93em; }
   .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
@@ -692,7 +661,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
   </div>
 
-  <!-- Wind Rose History Modal -->
   <div class="rose-backdrop" id="roseModal" onclick="if(event.target===this) closeWindRose()">
     <div class="rose-modal wide-box">
       <div class="rose-hdr">
@@ -733,8 +701,6 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-
-  <!-- Info & Custom Crosswind Limits Modal -->
   <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
     <div class="rose-modal">
       <div class="rose-hdr">
@@ -751,7 +717,7 @@ MOBILE_HTML = """<!DOCTYPE html>
         <div><strong style="color:#f8fafc">Card Footer (MORE ↗):</strong> Tap the lower half of any card for all frequencies, runway lengths, and UTC twilight times.</div>
       </div>
       <div class="limit-box">
-        <div class="field-lbl" style="color:var(--sky);">CUSTOM CROSSWIND LIMITS (KT)</div>
+        <div class="field-lbl" style="color:var(--sky); position:static; margin-bottom:4px;">CUSTOM CROSSWIND LIMITS (KT)</div>
         <div class="limit-row">
           <div class="field-grp">
             <label class="field-lbl" for="custCautionInp">CAUTION (&gt; KT)</label>
@@ -770,9 +736,8 @@ MOBILE_HTML = """<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Flight Calculator Modal -->
   <div class="rose-backdrop" id="calcModal" onclick="if(event.target===this) closeCalcModal()">
-    <div class="rose-modal" style="max-height:88vh; overflow-y:auto;">
+    <div class="rose-modal">
       <div class="rose-hdr">
         <div>
           <div class="rose-title" id="calcTitle">FLIGHT CALCULATOR</div>
@@ -786,25 +751,27 @@ MOBILE_HTML = """<!DOCTYPE html>
         <button class="tf-btn" id="cTabFuel" onclick="setCalcTab('FUEL')">FUEL</button>
       </div>
 
-      <div id="calcPanePerf">
-        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cElevInp">ELEV (FT)</label>
-            <input class="calc-inp" id="cElevInp" type="number" oninput="updatePerfCalc()" />
+      <div id="calcPanePerf" style="flex:1; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cElevInp">ELEV (FT)</label>
+              <input class="calc-inp" id="cElevInp" type="number" oninput="updatePerfCalc()" />
+            </div>
+            <div class="field-grp">
+              <label class="field-lbl" for="cQnhInp">QNH (HPA)</label>
+              <input class="calc-inp" id="cQnhInp" type="number" oninput="updatePerfCalc()" />
+            </div>
           </div>
-          <div class="field-grp">
-            <label class="field-lbl" for="cQnhInp">QNH (HPA)</label>
-            <input class="calc-inp" id="cQnhInp" type="number" oninput="updatePerfCalc()" />
-          </div>
-        </div>
-        <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cTempInp">TEMP (°C)</label>
-            <input class="calc-inp" id="cTempInp" type="number" step="0.5" oninput="updatePerfCalc()" />
-          </div>
-          <div class="field-grp">
-            <label class="field-lbl" for="cDewpInp">DEWP (°C)</label>
-            <input class="calc-inp" id="cDewpInp" type="number" step="0.5" oninput="updatePerfCalc()" />
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cTempInp">TEMP (°C)</label>
+              <input class="calc-inp" id="cTempInp" type="number" step="0.5" oninput="updatePerfCalc()" />
+            </div>
+            <div class="field-grp">
+              <label class="field-lbl" for="cDewpInp">DEWP (°C)</label>
+              <input class="calc-inp" id="cDewpInp" type="number" step="0.5" oninput="updatePerfCalc()" />
+            </div>
           </div>
         </div>
         <div class="ap-sec" style="margin-bottom:0;">
@@ -815,35 +782,37 @@ MOBILE_HTML = """<!DOCTYPE html>
         </div>
       </div>
 
-      <div id="calcPaneWind" style="display:none;">
-        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cCrsInp">COURSE (°)</label>
-            <input class="calc-inp" id="cCrsInp" type="number" value="010" oninput="updateWindTodCalc()" />
+      <div id="calcPaneWind" style="display:none; flex:1; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cCrsInp">COURSE (°)</label>
+              <input class="calc-inp" id="cCrsInp" type="number" value="010" oninput="updateWindTodCalc()" />
+            </div>
+            <div class="field-grp">
+              <label class="field-lbl" for="cTasInp">TAS (KT)</label>
+              <input class="calc-inp" id="cTasInp" type="number" value="110" oninput="updateWindTodCalc()" />
+            </div>
           </div>
-          <div class="field-grp">
-            <label class="field-lbl" for="cTasInp">TAS (KT)</label>
-            <input class="calc-inp" id="cTasInp" type="number" value="110" oninput="updateWindTodCalc()" />
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cWdirInp">WIND DIR (°)</label>
+              <input class="calc-inp" id="cWdirInp" type="number" oninput="updateWindTodCalc()" />
+            </div>
+            <div class="field-grp">
+              <label class="field-lbl" for="cWspdInp">WIND SPD (KT)</label>
+              <input class="calc-inp" id="cWspdInp" type="number" oninput="updateWindTodCalc()" />
+            </div>
           </div>
-        </div>
-        <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cWdirInp">WIND DIR (°)</label>
-            <input class="calc-inp" id="cWdirInp" type="number" oninput="updateWindTodCalc()" />
+          <div class="ap-sec" style="margin-bottom:10px;">
+            <div class="calc-res"><span class="lbl">HEADING / WCA:</span><strong id="cResHdg" style="color:var(--sky)">--</strong></div>
+            <div class="calc-res"><span class="lbl">GROUNDSPEED:</span><strong id="cResGs" style="color:var(--green)">--</strong></div>
           </div>
-          <div class="field-grp">
-            <label class="field-lbl" for="cWspdInp">WIND SPD (KT)</label>
-            <input class="calc-inp" id="cWspdInp" type="number" oninput="updateWindTodCalc()" />
-          </div>
-        </div>
-        <div class="ap-sec" style="margin-bottom:10px;">
-          <div class="calc-res"><span class="lbl">HEADING / WCA:</span><strong id="cResHdg" style="color:var(--sky)">--</strong></div>
-          <div class="calc-res"><span class="lbl">GROUNDSPEED:</span><strong id="cResGs" style="color:var(--green)">--</strong></div>
-        </div>
-        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cAltLossInp">ALT TO LOSE (FT)</label>
-            <input class="calc-inp" id="cAltLossInp" type="number" value="5000" step="500" oninput="updateWindTodCalc()" />
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cAltLossInp">ALT TO LOSE (FT)</label>
+              <input class="calc-inp" id="cAltLossInp" type="number" value="5000" step="500" oninput="updateWindTodCalc()" />
+            </div>
           </div>
         </div>
         <div class="ap-sec" style="margin-bottom:0;">
@@ -852,25 +821,27 @@ MOBILE_HTML = """<!DOCTYPE html>
         </div>
       </div>
 
-      <div id="calcPaneFuel" style="display:none;">
-        <div class="tf-row" style="margin-bottom:8px;">
-          <button class="tf-btn active" id="cFuelAvgas" onclick="setFuelType('AVGAS')">100LL AVGAS</button>
-          <button class="tf-btn" id="cFuelJet" onclick="setFuelType('JETA1')">JET-A1</button>
-        </div>
-        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cLitersInp">LITERS</label>
-            <input class="calc-inp" id="cLitersInp" type="number" value="150" oninput="syncFuelFromLiters()" />
+      <div id="calcPaneFuel" style="display:none; flex:1; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="tf-row" style="margin-bottom:10px;">
+            <button class="tf-btn active" id="cFuelAvgas" onclick="setFuelType('AVGAS')">100LL AVGAS</button>
+            <button class="tf-btn" id="cFuelJet" onclick="setFuelType('JETA1')">JET-A1</button>
           </div>
-          <div class="field-grp">
-            <label class="field-lbl" for="cGalInp">US GALLONS</label>
-            <input class="calc-inp" id="cGalInp" type="number" value="39.6" step="0.1" oninput="syncFuelFromGal()" />
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cLitersInp">LITERS</label>
+              <input class="calc-inp" id="cLitersInp" type="number" value="150" oninput="syncFuelFromLiters()" />
+            </div>
+            <div class="field-grp">
+              <label class="field-lbl" for="cGalInp">US GALLONS</label>
+              <input class="calc-inp" id="cGalInp" type="number" value="39.6" step="0.1" oninput="syncFuelFromGal()" />
+            </div>
           </div>
-        </div>
-        <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
-          <div class="field-grp">
-            <label class="field-lbl" for="cBurnInp">BURN (L/HR)</label>
-            <input class="calc-inp" id="cBurnInp" type="number" value="32" oninput="updateFuelResults()" />
+          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+            <div class="field-grp">
+              <label class="field-lbl" for="cBurnInp">BURN (L/HR)</label>
+              <input class="calc-inp" id="cBurnInp" type="number" value="32" oninput="updateFuelResults()" />
+            </div>
           </div>
         </div>
         <div class="ap-sec" style="margin-bottom:0;">
@@ -881,17 +852,16 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-  <!-- Full-Screen Runway Card Zoom Modal -->
+
   <div class="rose-backdrop" id="rwyZoomModal" onclick="if(event.target===this) closeRwyZoom()">
     <div class="rwy-zoom-wrap">
       <button class="rwy-zoom-close" onclick="closeRwyZoom()" aria-label="Close">✕</button>
       <div id="rwyZoomSlot"></div>
     </div>
   </div>
-  <!-- Airport Comms, Runways & Twilight Modal -->
-  <!-- Airport Comms, Runways & Twilight Modal -->
+
   <div class="rose-backdrop" id="apModal" onclick="if(event.target===this) closeApModal()">
-    <div class="rose-modal ap-modal-large" style="overflow-y:auto;">
+    <div class="rose-modal">
       <div class="rose-hdr">
         <div>
           <div class="rose-title" id="apModalTitle">BIRK — REYKJAVIK</div>
@@ -913,7 +883,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
       <div class="ap-sec" id="apSnowSec" style="display:none; margin-bottom:0;">
         <div class="ap-sec-hdr" style="color:var(--amber);">ACTIVE SNOWTAM</div>
-        <div id="apSnowTxt" style="font-size:11px; line-height:1.4; color:#fde047; overflow-wrap:anywhere;"></div>
+        <div id="apSnowTxt" style="font-size:12.5px; line-height:1.45; color:#fde047; overflow-wrap:anywhere;"></div>
       </div>
     </div>
   </div>
@@ -1018,7 +988,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     } catch (e) {}
   }
 
-  // Mobile browsers require a user tap/gesture before honoring pushState
   ["pointerdown", "touchstart", "click", "keydown"].forEach(evt => {
     window.addEventListener(evt, armRootHistoryGuard, { once: true, capture: true, passive: true });
   });
@@ -1074,7 +1043,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     hideAllModalsOnly();
     popModalHistory();
   }
-  
+
   function renderZoomedRunway() {
     if (!state.zoomCtx || !state.data) return;
     const { icao, rwyName, hdg } = state.zoomCtx;
@@ -1140,9 +1109,9 @@ MOBILE_HTML = """<!DOCTYPE html>
     document.getElementById("cTabPerf").classList.toggle("active", tab === "PERF");
     document.getElementById("cTabWind").classList.toggle("active", tab === "WIND");
     document.getElementById("cTabFuel").classList.toggle("active", tab === "FUEL");
-    document.getElementById("calcPanePerf").style.display = tab === "PERF" ? "block" : "none";
-    document.getElementById("calcPaneWind").style.display = tab === "WIND" ? "block" : "none";
-    document.getElementById("calcPaneFuel").style.display = tab === "FUEL" ? "block" : "none";
+    document.getElementById("calcPanePerf").style.display = tab === "PERF" ? "flex" : "none";
+    document.getElementById("calcPaneWind").style.display = tab === "WIND" ? "flex" : "none";
+    document.getElementById("calcPaneFuel").style.display = tab === "FUEL" ? "flex" : "none";
   }
 
   function updatePerfCalc() {
@@ -1246,7 +1215,6 @@ MOBILE_HTML = """<!DOCTYPE html>
       document.getElementById("cResRes").textContent = "--";
     }
   }
-
   function calcSolarTimesUtc(lat, lon) {
     if (lat == null || lon == null) return null;
     const now = new Date();
@@ -1279,7 +1247,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
   function openApModal(icao) {
     document.getElementById("rwyZoomModal").classList.remove("open");
-    state.zoomCtx = null;       
+    state.zoomCtx = null;
     const d = state.data || {};
     const info = (d.airport_info || {})[icao] || {};
     const metar = (d.metar_map || {})[icao] || {};
@@ -1365,12 +1333,8 @@ MOBILE_HTML = """<!DOCTYPE html>
 
   function getFavoredBadge(xw, rwyccMin) {
     const { cautionXw, maxXw } = getCrosswindLimits();
-    if (xw > maxXw || rwyccMin <= 2) {
-      return { text: "LIMITS CAUTION", cls: "warning" };
-    }
-    if (xw > cautionXw || rwyccMin === 3) {
-      return { text: "FAVORED • CAUTION", cls: "caution" };
-    }
+    if (xw > maxXw || rwyccMin <= 2) return { text: "LIMITS CAUTION", cls: "warning" };
+    if (xw > cautionXw || rwyccMin === 3) return { text: "FAVORED • CAUTION", cls: "caution" };
     return { text: "FAVORED RWY", cls: "" };
   }
 
@@ -1383,7 +1347,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     ["FlightRadar24", "https://" + frHost],
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank" rel="noopener noreferrer">${l}</a>`).join("");
-
   function minRwyCode(c) {
     if (!c) return 6;
     const nums = c.split("/").map(Number).filter(n => !isNaN(n));
@@ -1637,6 +1600,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     });
     updateStatusBar();
   }
+
   let wxAnimState = {
     hdgUp: true,
     radarOn: true,
@@ -1650,6 +1614,12 @@ MOBILE_HTML = """<!DOCTYPE html>
     windSpd: 0,
     wxType: "CLEAR"
   };
+
+  function setRoseMins(m) {
+    state.roseCtx.mins = m;
+    updateRoseTfButtons();
+    loadAndRenderWindRose();
+  }
 
   function toggleHdgUpMode() {
     wxAnimState.hdgUp = !wxAnimState.hdgUp;
@@ -1789,14 +1759,12 @@ MOBILE_HTML = """<!DOCTYPE html>
     const cutoff = Date.now() - mins * 60 * 1000;
     const localAp = state.localWindHist[icao] || {};
     const localArr = (localAp[rwyName] || localAp.DEFAULT || []).filter(s => s.ts >= cutoff);
-    if (localArr.length > samples.length) {
-      samples = localArr;
-    }
+    if (localArr.length > samples.length) samples = localArr;
 
     if (!samples.length && state.data) {
       const ev = evaluateRunway(icao, rwyName, hdg);
       if (typeof ev.rd === "number" || ev.wsp > 0) {
-        samples = [{ ts: Date.now(), wdir: ev.rd, wspd: ev.wsp, wgst: ev.wgs }];
+        samples = [{ ts: Date.now(), wdir: ev.rd, wspd: ev.wspd, wgst: ev.wgs }];
       }
     }
 
@@ -1926,7 +1894,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     html += `</g>`;
 
     html += `<circle cx="0" cy="0" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5" />`;
-
     svg.innerHTML = html;
 
     let prevTxt = "CALM";
@@ -2069,7 +2036,6 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     wxAnimState.rafId = requestAnimationFrame(tick);
   }
-
   function renderSpeedSparkline(samples) {
     const svg = document.getElementById("sparkSvg");
     if (!svg) return;
@@ -2079,7 +2045,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
 
     const sorted = [...samples].sort((a, b) => a.ts - b.ts);
-
     const maxVal = Math.max(15, ...sorted.map(s => Math.max(s.wspd || 0, s.wgst || 0)));
     const padL = 26, padR = 8, padT = 12, padB = 12;
     const w = 320 - padL - padR;
@@ -2089,7 +2054,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     const maxTs = sorted[sorted.length - 1].ts;
     const spanTs = Math.max(1, maxTs - minTs);
 
-    const getX = (ts, idx) => sorted.length === 1 ? padL + w / 2 : padL + ((ts - minTs) / spanTs) * w;
+    const getX = (ts) => sorted.length === 1 ? padL + w / 2 : padL + ((ts - minTs) / spanTs) * w;
     const getY = (kt) => padT + h - (Math.min(maxVal, Math.max(0, kt)) / maxVal) * h;
 
     let sHtml = "";
@@ -2103,10 +2068,10 @@ MOBILE_HTML = """<!DOCTYPE html>
     sHtml += `<text x="${padL + 46}" y="8" fill="#facc15" font-size="8" font-weight="800" font-family="monospace">• GUST KT</text>`;
     sHtml += `<text x="${320 - padR}" y="8" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">OLD → NOW</text>`;
 
-    const spdPts = sorted.map((s, i) => `${getX(s.ts, i).toFixed(1)},${getY(s.wspd || 0).toFixed(1)}`);
+    const spdPts = sorted.map((s) => `${getX(s.ts).toFixed(1)},${getY(s.wspd || 0).toFixed(1)}`);
     if (spdPts.length > 1) {
-      const firstX = getX(sorted[0].ts, 0).toFixed(1);
-      const lastX = getX(sorted[sorted.length - 1].ts, sorted.length - 1).toFixed(1);
+      const firstX = getX(sorted[0].ts).toFixed(1);
+      const lastX = getX(sorted[sorted.length - 1].ts).toFixed(1);
       const baseY = (padT + h).toFixed(1);
       sHtml += `<polygon points="${firstX},${baseY} ${spdPts.join(" ")} ${lastX},${baseY}" fill="#38bdf8" fill-opacity="0.14" />`;
       sHtml += `<polyline points="${spdPts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round" />`;
@@ -2116,9 +2081,9 @@ MOBILE_HTML = """<!DOCTYPE html>
     }
 
     const gustPts = [];
-    sorted.forEach((s, i) => {
+    sorted.forEach((s) => {
       if (s.wgst != null && s.wgst > (s.wspd || 0)) {
-        const gx = getX(s.ts, i).toFixed(1);
+        const gx = getX(s.ts).toFixed(1);
         const gy = getY(s.wgst).toFixed(1);
         gustPts.push(`${gx},${gy}`);
         const gCol = s.wgst >= 30 ? "#f87171" : "#facc15";
@@ -2128,7 +2093,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     if (gustPts.length > 1) {
       sHtml += `<polyline points="${gustPts.join(" ")}" fill="none" stroke="#facc15" stroke-width="1.2" stroke-dasharray="3,2" opacity="0.85" />`;
     }
-
     svg.innerHTML = sHtml;
   }
 
@@ -2150,21 +2114,13 @@ MOBILE_HTML = """<!DOCTYPE html>
       if (state.data) {
         try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
         updateStatusBar();
-        updateStatusBar();
-        if (document.getElementById("rwyZoomModal").classList.contains("open")) {
-          renderZoomedRunway();
-        }
-        if (document.getElementById("roseModal").classList.contains("open")) {
-          loadAndRenderWindRose();
-        }
+        if (document.getElementById("rwyZoomModal").classList.contains("open")) renderZoomedRunway();
+        if (document.getElementById("roseModal").classList.contains("open")) loadAndRenderWindRose();
       }
     } catch (err) {
       state.isFetching = false;
-      if (state.data) {
-        updateStatusBar();
-      } else if (st) {
-        st.innerHTML = "Waking (~15s)...";
-      }
+      if (state.data) updateStatusBar();
+      else if (st) st.innerHTML = "Waking (~15s)...";
     }
   }
 
@@ -2194,19 +2150,14 @@ MOBILE_HTML = """<!DOCTYPE html>
   window.addEventListener("scroll", () => {
     const grid = document.getElementById("rwyGrid");
     const sz = document.getElementById("stickyZoom");
-    if (grid && sz) {
-      sz.classList.toggle("show", grid.getBoundingClientRect().bottom < 70);
-    }
+    if (grid && sz) sz.classList.toggle("show", grid.getBoundingClientRect().bottom < 70);
   }, { passive: true });
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script></body></html>
 """
-
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v56";
+const CACHE_NAME = "iceland-dispatch-v58";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
@@ -2218,9 +2169,9 @@ self.addEventListener("activate", e => {
     ).then(() => self.clients.claim())
   );
 });
-    return;
-  }
-  if (url.pathname === "/api/windrose") {
+self.addEventListener("fetch", e => {
+  const url = new URL(e.request.url);
+  if (url.pathname.startsWith("/api/")) {
     e.respondWith(fetch(e.request));
     return;
   }
@@ -2375,8 +2326,12 @@ class MobileHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+
 if __name__ == "__main__":
     threading.Thread(target=background_awos_loop, daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
     ThreadingHTTPServer(("0.0.0.0", port), MobileHandler).serve_forever()
+
+
+
 
