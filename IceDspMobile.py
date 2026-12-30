@@ -662,14 +662,15 @@ MOBILE_HTML = """<!DOCTYPE html>
     </div>
     <button class="btn" onclick="safeLoadData()">Go</button>
   </div>
+  <div class="sticky-hdr">
   <div class="fav-row">
+    <div class="fav-row" style="margin-bottom:6px;">
     <button class="fav-btn" id="qBtn0" onclick="selectSingleSlot(0)">BIKF</button>
     <button class="fav-btn" id="qBtn1" onclick="selectSingleSlot(1)">BIRK</button>
     <button class="fav-btn" id="qBtn2" onclick="selectSingleSlot(2)">BIAR</button>
     <button class="fav-btn" id="qBtn3" onclick="selectSingleSlot(3)">BIEG</button>
     <button class="fav-btn" id="qBtnAll" style="flex:0 0 46px;" onclick="toggleAllSlots()">ALL</button>
-  </div>
-  <div class="sticky-hdr">
+  </div>  
     <div class="wind-row">
       <div class="wind-banner" id="windBanner" style="margin-bottom:0;">Fetching wind...</div>
       <div class="sticky-zoom" id="stickyZoom">
@@ -1874,7 +1875,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v46";
+const CACHE_NAME = "iceland-dispatch-v47";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
