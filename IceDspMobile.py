@@ -1009,6 +1009,14 @@ font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,
 
   let modalHistoryPushed = false;
 
+  // Keep a base history state so pressing Back on the main screen never blanks the PWA
+  try {
+    if (!history.state || !history.state.rootGuard) {
+      history.replaceState({ rootGuard: true }, "");
+      history.pushState({ rootGuard: true, mainScreen: true }, "");
+    }
+  } catch (e) {}
+
   function pushModalHistory() {
     if (!modalHistoryPushed) {
       history.pushState({ modalOpen: true }, "");
@@ -1039,6 +1047,12 @@ font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,
     if (modalHistoryPushed) {
       modalHistoryPushed = false;
       hideAllModalsOnly();
+    } else {
+      // User pressed Back on the main screen: stay on main screen and re-arm the guard
+      hideAllModalsOnly();
+      try {
+        history.pushState({ rootGuard: true, mainScreen: true }, "");
+      } catch (e) {}
     }
   });
 
