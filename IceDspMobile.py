@@ -499,26 +499,44 @@ MOBILE_HTML = """<!DOCTYPE html>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:7px 12px 28px; font-size:15px; }
-  .topbar { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:7px; }
-  .brand-col { display:flex; align-items:center; gap:4px; flex-shrink:0; }
-  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:13.5px; letter-spacing:-0.3px; }
-  .status { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:3px 6px; font-size:10px; color:var(--green); font-family:"SF Mono",Menlo,monospace; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .brand-col { display:flex; align-items:center; gap:6px; order:1; }
+  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:15px; letter-spacing:-0.3px; margin-right:2px; }
+  .status { order:2; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:11.5px; color:var(--green); font-family:"SF Mono",Menlo,monospace; font-weight:700; white-space:nowrap; }
   .status.aging { color:var(--amber); border-color:rgba(250,204,21,0.4); }
   .status.stale { color:var(--red); border-color:rgba(248,113,113,0.45); }
-  .zoom-grp { display:flex; gap:3px; flex-shrink:0; }
-  .zoom-grp .btn { padding:3px 7px; font-size:11px; border-radius:6px; }
+  .right-tools { display:flex; align-items:center; gap:14px; order:3; }
+  .calc-btn { background:rgba(250,204,21,0.14); color:#fde047; border:1.5px solid #facc15; border-radius:8px; padding:0 16px; height:40px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13.5px; letter-spacing:0.6px; cursor:pointer; box-shadow:0 0 12px rgba(250,204,21,0.18); }
+  .calc-btn:active { background:rgba(250,204,21,0.28); transform:scale(0.97); }
+  .tool-divider { width:1px; height:26px; background:var(--border); }
+  .zoom-grp { display:flex; gap:5px; }
+  .zoom-grp .btn { height:40px; padding:0 11px; font-size:12.5px; border-radius:8px; }
+  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; height:36px; padding:0 10px; font-size:12px; border-radius:8px; cursor:pointer; }
+  .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
+  .info-btn { background:#1e293b; color:#cbd5e1; border:1px solid #64748b; border-radius:8px; height:36px; min-width:36px; padding:0 9px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; cursor:pointer; }
+
+  @media (max-width: 560px) {
+    .topbar { row-gap:7px; }
+    .right-tools { display:contents; }
+    .calc-btn { order:2; margin-left:auto; height:42px; padding:0 18px; }
+    .tool-divider { display:none; }
+    .status { order:3; flex:1; text-align:center; padding:8px 8px; }
+    .zoom-grp { order:4; }
+    .zoom-grp .btn { height:36px; }
+  }
+
   .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
   .disclaimer strong { color:#fde047; }
   .disclaimer a { color:var(--sky); text-decoration:underline; }
   .field-grp { position:relative; flex:1; min-width:0; }
-  .field-lbl { position:absolute; top:3px; left:6px; font-size:8.5px; font-weight:800; color:rgba(148,163,184,0.65); font-family:"SF Mono",Menlo,monospace; letter-spacing:0.4px; pointer-events:none; z-index:1; }
-  .route-row { display:flex; gap:6px; margin-bottom:6px; align-items:center; }
-  .route-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:13px 2px 4px; text-align:center; text-transform:uppercase; }
-  .route-row .btn { height:38px; width:46px; padding:0; flex-shrink:0; }
+  .field-lbl { position:absolute; top:4px; left:7px; font-size:8.5px; font-weight:800; color:rgba(148,163,184,0.75); font-family:"SF Mono",Menlo,monospace; letter-spacing:0.4px; pointer-events:none; z-index:1; }
+  .route-row { display:flex; gap:6px; padding-bottom:10px; margin-bottom:10px; border-bottom:1px solid #1e293b; align-items:center; }
+  .route-row input { width:100%; background:#0b1220; border:1px solid #334155; border-bottom:1.5px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:14px 2px 5px; text-align:center; text-transform:uppercase; }
+  .route-row .btn { height:41px; width:50px; padding:0; flex-shrink:0; background:#10b981; color:#052e16; font-weight:800; }
   .fav-row { display:flex; gap:6px; margin-bottom:12px; }
-  .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:7px 2px; text-align:center; cursor:pointer; }
+  .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:9px 2px; text-align:center; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,0.25); }
   .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
-  .fav-btn:disabled { opacity:0.35; cursor:default; }
+  .fav-btn:disabled { opacity:0.35; cursor:default; box-shadow:none; }
   .rwy-card { display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
   .rwy-bottom { margin-top:6px; padding-top:6px; border-top:1.5px dashed #64748b; cursor:pointer; border-radius:0 0 6px 6px; transition:background 0.12s ease; }
   .rwy-bottom:active { background:rgba(56,189,248,0.12); }
@@ -530,9 +548,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   .best-tag.caution { background:rgba(250,204,21,0.18); color:var(--amber); border-color:rgba(250,204,21,0.45); }
   .best-tag.warning { background:rgba(248,113,113,0.2); color:var(--red); border-color:rgba(248,113,113,0.5); }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:700; font-size:13.5px; cursor:pointer; }
-  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:3px 6px; font-size:11px; border-radius:6px; cursor:pointer; }
-  .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
-  .info-btn { background:#1e293b; color:var(--sky); border:1px solid #475569; border-radius:6px; padding:3px 6px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:11px; cursor:pointer; }
   .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 6px 12px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
   .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:7px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12px; line-height:1.35; }
   .wind-row { display:flex; align-items:center; gap:6px; }
@@ -610,15 +625,19 @@ MOBILE_HTML = """<!DOCTYPE html>
     <div class="brand-col">
       <div class="title">AS_ICE</div>
       <button class="mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits">GA</button>
-      <button class="info-btn" onclick="openCalcModal()" title="Flight Calculator">CALC</button>
       <button class="info-btn" onclick="openInfoModal()" title="Info & Custom Limits" aria-label="Info and custom limits">?</button>
     </div>
     <div class="status" id="status">Loading...</div>
-    <div class="zoom-grp">
-      <button class="btn" onclick="changeZoom(-0.1)">A-</button>
-      <button class="btn" onclick="changeZoom(0.1)">A+</button>
+    <div class="right-tools">
+      <button class="calc-btn" onclick="openCalcModal()" title="Flight Calculator">CALC</button>
+      <div class="tool-divider"></div>
+      <div class="zoom-grp">
+        <button class="btn" onclick="changeZoom(-0.1)">A-</button>
+        <button class="btn" onclick="changeZoom(0.1)">A+</button>
+      </div>
     </div>
-  </div>
+  </div> <!-- 👈 END OF TOPBAR: PASTE RIGHT BELOW THIS LINE -->
+
   <div class="route-row">
     <div class="field-grp">
       <label class="field-lbl" for="depInp">DEP</label>
@@ -654,7 +673,8 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-  <div class="rwy-grid" id="rwyGrid"></div>
+
+  <div class="rwy-grid" id="rwyGrid"></div> <!-- 👈 THIS SHOULD BE RIGHT BELOW IT -->
   <div class="quick-links" id="quickLinks"></div>
   <div id="feedArea"></div>
   <div class="disclaimer" style="margin-top:14px; margin-bottom:0;">
@@ -2157,7 +2177,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v58";
+const CACHE_NAME = "iceland-dispatch-v59";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
