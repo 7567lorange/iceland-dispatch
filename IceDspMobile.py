@@ -499,30 +499,29 @@ MOBILE_HTML = """<!DOCTYPE html>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:7px 12px 28px; font-size:15px; }
-  .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
   .brand-col { display:flex; align-items:center; gap:6px; order:1; }
   .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:15px; letter-spacing:-0.3px; margin-right:2px; }
-  .status { order:2; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:11.5px; color:var(--green); font-family:"SF Mono",Menlo,monospace; font-weight:700; white-space:nowrap; }
+  .status { order:2; background:var(--panel); border:1px solid var(--border); border-radius:8px; height:38px; display:flex; align-items:center; padding:0 10px; font-size:11.5px; color:var(--green); font-family:"SF Mono",Menlo,monospace; font-weight:700; white-space:nowrap; }
   .status.aging { color:var(--amber); border-color:rgba(250,204,21,0.4); }
   .status.stale { color:var(--red); border-color:rgba(248,113,113,0.45); }
-  .right-tools { display:flex; align-items:center; gap:14px; order:3; }
-  .calc-btn { background:rgba(250,204,21,0.14); color:#fde047; border:1.5px solid #facc15; border-radius:8px; padding:0 16px; height:40px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13.5px; letter-spacing:0.6px; cursor:pointer; box-shadow:0 0 12px rgba(250,204,21,0.18); }
-  .calc-btn:active { background:rgba(250,204,21,0.28); transform:scale(0.97); }
-  .tool-divider { width:1px; height:26px; background:var(--border); }
-  .zoom-grp { display:flex; gap:5px; }
-  .zoom-grp .btn { height:40px; padding:0 11px; font-size:12.5px; border-radius:8px; }
-  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; height:36px; padding:0 10px; font-size:12px; border-radius:8px; cursor:pointer; }
+  .right-tools { display:flex; align-items:center; gap:10px; order:3; }
+  .calc-btn { background:rgba(234,179,8,0.10); color:#fde68a; border:1px solid rgba(234,179,8,0.55); border-radius:8px; padding:0 14px; height:38px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:12.5px; letter-spacing:0.5px; cursor:pointer; }
+  .calc-btn:active { background:rgba(234,179,8,0.22); transform:scale(0.97); }
+  .tool-divider { width:1px; height:24px; background:var(--border); }
+  .zoom-grp { display:flex; gap:4px; }
+  .zoom-grp .btn { height:38px; padding:0 10px; font-size:12.5px; border-radius:8px; }
+  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; height:38px; padding:0 10px; font-size:12px; border-radius:8px; cursor:pointer; }
   .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
-  .info-btn { background:#1e293b; color:#cbd5e1; border:1px solid #64748b; border-radius:8px; height:36px; min-width:36px; padding:0 9px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; cursor:pointer; }
+  .info-btn { background:#1e293b; color:#cbd5e1; border:1px solid #64748b; border-radius:8px; height:38px; min-width:38px; padding:0 9px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; cursor:pointer; }
 
-  @media (max-width: 560px) {
+  @media (max-width: 430px) {
     .topbar { row-gap:7px; }
     .right-tools { display:contents; }
-    .calc-btn { order:2; margin-left:auto; height:42px; padding:0 18px; }
+    .calc-btn { order:2; margin-left:auto; }
     .tool-divider { display:none; }
-    .status { order:3; flex:1; text-align:center; padding:8px 8px; }
+    .status { order:3; flex:1; justify-content:center; }
     .zoom-grp { order:4; }
-    .zoom-grp .btn { height:36px; }
   }
 
   .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
@@ -2177,7 +2176,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v59";
+const CACHE_NAME = "iceland-dispatch-v60";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
