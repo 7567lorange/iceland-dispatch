@@ -579,9 +579,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
   .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
   .rwy-zoom-wrap { width:100%; max-width:520px; position:relative; }
-  .rwy-zoom-wrap .rwy-card { font-size:1.38em; padding:16px; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
-  .rwy-zoom-wrap .wind-dial { width:96px; height:96px; }
-  .rwy-zoom-wrap .wind-dial svg { width:80px; height:80px; }
+  .rwy-zoom-wrap .rwy-card { font-size:1.85em; padding:22px 18px; min-height:72vh; justify-content:space-between; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
+  .rwy-zoom-wrap .wind-dial { width:118px; height:118px; }
+  .rwy-zoom-wrap .wind-dial svg { width:98px; height:98px; }
   .rwy-zoom-close { position:absolute; top:-12px; right:-8px; z-index:10; background:#334155; border:2px solid var(--sky); color:#f8fafc; width:34px; height:34px; border-radius:50%; font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.6); }
 
   @media (min-width: 700px) {
@@ -2176,7 +2176,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v52";
+const CACHE_NAME = "iceland-dispatch-v53";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
