@@ -68,7 +68,6 @@ airport_info_cache = {
     },
 }
 
-# Rolling 60-minute AWOS history per airport & runway
 awos_history = {}
 tracked_bi_airports = {"BIKF", "BIRK", "BIAR", "BIEG"}
 history_lock = threading.Lock()
@@ -88,7 +87,6 @@ def record_awos_samples(awos_map, now_ms=None):
                 if not sensor:
                     continue
                 dq = ap_hist.setdefault(key, deque(maxlen=400))
-                # Deduplicate samples closer than 12 seconds apart
                 if dq and (now_ms - dq[-1]["ts"]) < 12000:
                     continue
                 dq.append({
@@ -113,7 +111,6 @@ def get_wind_history(icao, rwy_name, mins=60):
         if dq:
             samples = [s for s in dq if s["ts"] >= cutoff_ms]
 
-    # Fallback to recent METAR/SPECI if no AWOS samples exist (e.g., non-BI airport or cold start)
     if len(samples) < 2:
         try:
             metars = fetch_json("metar", {"ids": icao, "hours": "2"})
@@ -162,7 +159,6 @@ def fetch_json(endpoint, params=None):
 
 
 def fetch_isavia_snowtams():
-    """Fetches and parses live SNOWTAM runway condition codes from Isavia ANS."""
     url = "https://" + "avians.is/en/c-preflight-information/snowtam"
     req = urllib.request.Request(url, headers={"User-Agent": "NorthAtlanticBrief/3.1"})
     context = ssl.create_default_context(cafile=certifi.where())
@@ -226,7 +222,6 @@ def fetch_isavia_snowtams():
 
 
 def fetch_isavia_awos(airports):
-    """Fetches live 2-min AWOS wind & surface temps from Isavia (iws.isavia.is) in parallel."""
     awos_map = {}
     context = ssl.create_default_context(cafile=certifi.where())
     bi_airports = [a for a in airports if a.startswith("BI")]
@@ -437,8 +432,8 @@ def build_briefing(dep, dest, extras):
         "runway_cache": runway_cache,
         "freq_cache": freq_cache,
         "airport_info": airport_info_cache,
-
     }
+
 
 radar_index_cache = {"ts": 0, "frames": [], "host": "https://rainviewer.com"}
 radar_tile_cache = {}
@@ -505,23 +500,25 @@ MOBILE_HTML = """<!DOCTYPE html>
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
-  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:8px 12px 28px; font-size:15px; }
-  .topbar { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; }
-  .brand-col { display:flex; flex-direction:row; align-items:center; gap:5px; flex-shrink:0; }
-  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:15px; flex-shrink:0; }
-  .status { font-size:11px; color:var(--green); font-family:"SF Mono",Menlo,monospace; line-height:1.25; text-align:center; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; padding:7px 12px 28px; font-size:15px; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:7px; }
+  .brand-col { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+  .title { font-family:"SF Mono",Menlo,monospace; font-weight:800; color:var(--sky); font-size:13.5px; letter-spacing:-0.3px; }
+  .status { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:3px 6px; font-size:10px; color:var(--green); font-family:"SF Mono",Menlo,monospace; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .status.aging { color:var(--amber); border-color:rgba(250,204,21,0.4); }
+  .status.stale { color:var(--red); border-color:rgba(248,113,113,0.45); }
+  .zoom-grp { display:flex; gap:3px; flex-shrink:0; }
+  .zoom-grp .btn { padding:3px 7px; font-size:11px; border-radius:6px; }
   .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
   .disclaimer strong { color:#fde047; }
   .disclaimer a { color:var(--sky); text-decoration:underline; }
-  .status.aging { color:var(--amber); }
-  .status.stale { color:var(--red); font-weight:700; }
   .field-grp { position:relative; flex:1; min-width:0; }
   .field-lbl { position:absolute; top:3px; left:6px; font-size:8.5px; font-weight:800; color:rgba(148,163,184,0.65); font-family:"SF Mono",Menlo,monospace; letter-spacing:0.4px; pointer-events:none; z-index:1; }
   .route-row { display:flex; gap:6px; margin-bottom:6px; align-items:center; }
   .route-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:14px; padding:13px 2px 4px; text-align:center; text-transform:uppercase; }
   .route-row .btn { height:38px; width:46px; padding:0; flex-shrink:0; }
   .fav-row { display:flex; gap:6px; margin-bottom:12px; }
-  .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:8px 2px; text-align:center; cursor:pointer; }
+  .fav-btn { flex:1; min-width:0; background:#0f2942; border:1px solid #1e4976; border-radius:8px; color:var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:14px; padding:7px 2px; text-align:center; cursor:pointer; }
   .fav-btn.active-ap { border:2px solid var(--sky); background:#0284c7; color:white; }
   .fav-btn:disabled { opacity:0.35; cursor:default; }
   .rwy-card { display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:"SF Mono",Menlo,monospace; }
@@ -540,20 +537,20 @@ MOBILE_HTML = """<!DOCTYPE html>
   .best-tag.caution { background:rgba(250,204,21,0.18); color:var(--amber); border-color:rgba(250,204,21,0.45); }
   .best-tag.warning { background:rgba(248,113,113,0.2); color:var(--red); border-color:rgba(248,113,113,0.5); }
   .btn { background:#0284c7; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:700; font-size:13.5px; cursor:pointer; }
-  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:7px 9px; }
+  .mode-btn { background:#1e293b; color:var(--sky); border:1px solid var(--sky); font-family:"SF Mono",Menlo,monospace; font-weight:800; padding:3px 6px; font-size:11px; border-radius:6px; cursor:pointer; }
   .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
-  .brand-btns { display:flex; gap:4px; align-items:center; }
-  .brand-btns .mode-btn { padding:3px 8px; font-size:11.5px; border-radius:6px; }
-  .info-btn { background:#1e293b; color:var(--sky); border:1px solid #475569; border-radius:6px; padding:3px 7px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:11.5px; cursor:pointer; }
+  .info-btn { background:#1e293b; color:var(--sky); border:1px solid #475569; border-radius:6px; padding:3px 6px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:11px; cursor:pointer; }
   .info-list { font-size:11.5px; line-height:1.45; color:#cbd5e1; margin-bottom:10px; }
   .info-list div { margin-bottom:6px; }
   .limit-box { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:9px; margin-bottom:8px; }
   .limit-row { display:flex; gap:8px; margin-top:6px; }
-  .limit-row input { width:100%; background:#1e293b; border:1px solid #475569; border-radius:6px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; padding:14px 6px 4px; text-align:center; }
+  .limit-row input, .calc-inp { width:100%; background:#1e293b; border:1px solid #475569; border-radius:6px; color:#f8fafc; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; padding:14px 6px 4px; text-align:center; }
+  .calc-res { display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(51,65,85,0.45); font-size:12px; }
+  .calc-res:last-child { border-bottom:none; }
   .limit-actions { display:flex; gap:6px; margin-top:8px; }
-  .limit-actions .btn { flex:1; padding:7px 8px; font-size:12px; }  
-  .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 8px 12px 6px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
-  .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:8px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12.5px; line-height:1.35; }
+  .limit-actions .btn { flex:1; padding:7px 8px; font-size:12px; }
+  .sticky-hdr { position: sticky; top: 0; z-index: 50; background: var(--bg); padding: 6px 12px; margin: 0 -12px 10px; border-bottom: 1px solid var(--border); }
+  .wind-banner { background:var(--panel); border-left:4px solid var(--sky); border-radius:6px; padding:7px 10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-weight:700; font-size:12px; line-height:1.35; }
   .wind-row { display:flex; align-items:center; gap:6px; }
   .wind-row .wind-banner { flex:1; min-width:0; }
   .sticky-zoom { display:none; gap:4px; flex-shrink:0; }
@@ -591,9 +588,9 @@ MOBILE_HTML = """<!DOCTYPE html>
     .info-list { font-size:13.5px; line-height:1.55; }
     .ap-sec { padding:12px 14px; margin-bottom:12px; }
     .ap-sec-hdr { font-size:11.5px; margin-bottom:8px; }
-    .ap-grid, .ap-row { font-size:13.5px; padding:4px 0; }
+    .ap-grid, .ap-row, .calc-res { font-size:13.5px; padding:4px 0; }
     .limit-box { padding:12px; }
-    .limit-row input { font-size:15px; padding:8px; }
+    .limit-row input, .calc-inp { font-size:15px; padding:16px 8px 6px; }
     .limit-actions .btn { font-size:13.5px; padding:9px 12px; }
   }
 
@@ -601,7 +598,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     .rose-modal { max-width:680px; padding:24px; }
     .rose-title { font-size:19px; }
     .rose-sub { font-size:13px; }
-    .info-list, .ap-grid, .ap-row { font-size:14.5px; }
+    .info-list, .ap-grid, .ap-row, .calc-res { font-size:14.5px; }
     .rose-close { width:34px; height:34px; font-size:17px; }
   }
 
@@ -632,13 +629,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   <div class="topbar">
     <div class="brand-col">
       <div class="title">AS_ICE</div>
-      <div class="brand-btns">
-        <button class="btn mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits">GA</button>
-        <button class="info-btn" onclick="openInfoModal()" title="Info & Custom Limits" aria-label="Info and custom limits">?</button>
-      </div>
+      <button class="mode-btn" id="modeBtn" onclick="toggleAircraftMode()" title="Switch Crosswind Limits">GA</button>
+      <button class="info-btn" onclick="openCalcModal()" title="Flight Calculator">CALC</button>
+      <button class="info-btn" onclick="openInfoModal()" title="Info & Custom Limits" aria-label="Info and custom limits">?</button>
     </div>
     <div class="status" id="status">Loading...</div>
-    <div style="display:flex;gap:6px;flex-shrink:0;">
+    <div class="zoom-grp">
       <button class="btn" onclick="changeZoom(-0.1)">A-</button>
       <button class="btn" onclick="changeZoom(0.1)">A+</button>
     </div>
@@ -686,7 +682,6 @@ MOBILE_HTML = """<!DOCTYPE html>
   </div>
 
   <!-- Wind Rose History Modal -->
-  <!-- Wind Rose History Modal -->
   <div class="rose-backdrop" id="roseModal" onclick="if(event.target===this) closeWindRose()">
     <div class="rose-modal wide-box">
       <div class="rose-hdr">
@@ -727,7 +722,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-  
+
   <!-- Info & Custom Crosswind Limits Modal -->
   <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
     <div class="rose-modal">
@@ -739,7 +734,7 @@ MOBILE_HTML = """<!DOCTYPE html>
         <button class="rose-close" onclick="closeInfoModal()" aria-label="Close">✕</button>
       </div>
       <div class="info-list">
-        <div><strong style="color:var(--sky)">GA / COMM / CUST:</strong> Tap top-left mode button to switch XW limits (GA: &gt;15/20kt, COMM: &gt;25/35kt, or custom).</div>
+        <div><strong style="color:var(--sky)">GA / COMM / CUST:</strong> Tap mode button to switch XW limits (GA: &gt;15/20kt, COMM: &gt;25/35kt, or custom).</div>
         <div><strong style="color:var(--amber)">RWYCC Braking:</strong> Code <strong>3</strong> triggers Amber caution; <strong>≤ 2</strong> triggers Red warning in all modes.</div>
         <div><strong style="color:var(--sky)">Wind Dial:</strong> Tap the circular wind arrow on any runway card for 15/30/60-min wind rose &amp; gust history.</div>
         <div><strong style="color:#f8fafc">Card Footer (MORE ↗):</strong> Tap the lower half of any card for all frequencies, runway lengths, and UTC twilight times.</div>
@@ -763,6 +758,119 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
+
+  <!-- Flight Calculator Modal -->
+  <div class="rose-backdrop" id="calcModal" onclick="if(event.target===this) closeCalcModal()">
+    <div class="rose-modal" style="max-height:88vh; overflow-y:auto;">
+      <div class="rose-hdr">
+        <div>
+          <div class="rose-title" id="calcTitle">FLIGHT CALCULATOR</div>
+          <div class="rose-sub" id="calcSub">AUTO-FILLED FROM ACTIVE AIRPORT</div>
+        </div>
+        <button class="rose-close" onclick="closeCalcModal()" aria-label="Close">✕</button>
+      </div>
+      <div class="tf-row">
+        <button class="tf-btn active" id="cTabPerf" onclick="setCalcTab('PERF')">PERF</button>
+        <button class="tf-btn" id="cTabWind" onclick="setCalcTab('WIND')">WIND / TOD</button>
+        <button class="tf-btn" id="cTabFuel" onclick="setCalcTab('FUEL')">FUEL</button>
+      </div>
+
+      <div id="calcPanePerf">
+        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cElevInp">ELEV (FT)</label>
+            <input class="calc-inp" id="cElevInp" type="number" oninput="updatePerfCalc()" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl" for="cQnhInp">QNH (HPA)</label>
+            <input class="calc-inp" id="cQnhInp" type="number" oninput="updatePerfCalc()" />
+          </div>
+        </div>
+        <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cTempInp">TEMP (°C)</label>
+            <input class="calc-inp" id="cTempInp" type="number" step="0.5" oninput="updatePerfCalc()" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl" for="cDewpInp">DEWP (°C)</label>
+            <input class="calc-inp" id="cDewpInp" type="number" step="0.5" oninput="updatePerfCalc()" />
+          </div>
+        </div>
+        <div class="ap-sec" style="margin-bottom:0;">
+          <div class="calc-res"><span class="lbl">PRESSURE ALTITUDE:</span><strong id="cResPa" style="color:var(--sky)">--</strong></div>
+          <div class="calc-res"><span class="lbl">DENSITY ALTITUDE:</span><strong id="cResDa" style="color:var(--green)">--</strong></div>
+          <div class="calc-res"><span class="lbl">EST. CLOUD BASE (AGL):</span><strong id="cResCloud">--</strong></div>
+          <div class="calc-res"><span class="lbl">EST. FREEZING LEVEL:</span><strong id="cResFrz">--</strong></div>
+        </div>
+      </div>
+
+      <div id="calcPaneWind" style="display:none;">
+        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cCrsInp">COURSE (°)</label>
+            <input class="calc-inp" id="cCrsInp" type="number" value="010" oninput="updateWindTodCalc()" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl" for="cTasInp">TAS (KT)</label>
+            <input class="calc-inp" id="cTasInp" type="number" value="110" oninput="updateWindTodCalc()" />
+          </div>
+        </div>
+        <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cWdirInp">WIND DIR (°)</label>
+            <input class="calc-inp" id="cWdirInp" type="number" oninput="updateWindTodCalc()" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl" for="cWspdInp">WIND SPD (KT)</label>
+            <input class="calc-inp" id="cWspdInp" type="number" oninput="updateWindTodCalc()" />
+          </div>
+        </div>
+        <div class="ap-sec" style="margin-bottom:10px;">
+          <div class="calc-res"><span class="lbl">HEADING / WCA:</span><strong id="cResHdg" style="color:var(--sky)">--</strong></div>
+          <div class="calc-res"><span class="lbl">GROUNDSPEED:</span><strong id="cResGs" style="color:var(--green)">--</strong></div>
+        </div>
+        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cAltLossInp">ALT TO LOSE (FT)</label>
+            <input class="calc-inp" id="cAltLossInp" type="number" value="5000" step="500" oninput="updateWindTodCalc()" />
+          </div>
+        </div>
+        <div class="ap-sec" style="margin-bottom:0;">
+          <div class="calc-res"><span class="lbl">3° TOD DISTANCE:</span><strong id="cResTod" style="color:var(--sky)">--</strong></div>
+          <div class="calc-res"><span class="lbl">3° DESCENT RATE:</span><strong id="cResFpm">--</strong></div>
+        </div>
+      </div>
+
+      <div id="calcPaneFuel" style="display:none;">
+        <div class="tf-row" style="margin-bottom:8px;">
+          <button class="tf-btn active" id="cFuelAvgas" onclick="setFuelType('AVGAS')">100LL AVGAS</button>
+          <button class="tf-btn" id="cFuelJet" onclick="setFuelType('JETA1')">JET-A1</button>
+        </div>
+        <div class="limit-row" style="margin-top:0; margin-bottom:8px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cLitersInp">LITERS</label>
+            <input class="calc-inp" id="cLitersInp" type="number" value="150" oninput="syncFuelFromLiters()" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl" for="cGalInp">US GALLONS</label>
+            <input class="calc-inp" id="cGalInp" type="number" value="39.6" step="0.1" oninput="syncFuelFromGal()" />
+          </div>
+        </div>
+        <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
+          <div class="field-grp">
+            <label class="field-lbl" for="cBurnInp">BURN (L/HR)</label>
+            <input class="calc-inp" id="cBurnInp" type="number" value="32" oninput="updateFuelResults()" />
+          </div>
+        </div>
+        <div class="ap-sec" style="margin-bottom:0;">
+          <div class="calc-res"><span class="lbl">FUEL WEIGHT:</span><strong id="cResWt" style="color:var(--sky)">--</strong></div>
+          <div class="calc-res"><span class="lbl">TOTAL ENDURANCE:</span><strong id="cResEnd" style="color:var(--green)">--</strong></div>
+          <div class="calc-res"><span class="lbl">WITH 45M RESERVE:</span><strong id="cResRes">--</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Airport Comms, Runways & Twilight Modal -->
   <div class="rose-backdrop" id="apModal" onclick="if(event.target===this) closeApModal()">
     <div class="rose-modal" style="max-height:86vh; overflow-y:auto;">
@@ -791,7 +899,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-  
+
   <script>
   let state = {
     viewMode: "SINGLE",
@@ -802,7 +910,8 @@ MOBILE_HTML = """<!DOCTYPE html>
     isFetching: false,
     zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0"),
     localWindHist: {},
-    roseCtx: { icao: "", rwyName: "", hdg: 0, mins: 60 }
+    roseCtx: { icao: "", rwyName: "", hdg: 0, mins: 60 },
+    calcFuelType: "AVGAS"
   };
 
   try {
@@ -877,6 +986,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       ? { cautionXw: 25, maxXw: 35 }
       : { cautionXw: 15, maxXw: 20 };
   }
+
   let modalHistoryPushed = false;
 
   function pushModalHistory() {
@@ -894,7 +1004,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function hideAllModalsOnly() {
-    ["roseModal", "infoModal", "apModal"].forEach(id => {
+    ["roseModal", "infoModal", "apModal", "calcModal"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.remove("open");
     });
@@ -922,6 +1032,154 @@ MOBILE_HTML = """<!DOCTYPE html>
   function closeInfoModal() {
     hideAllModalsOnly();
     popModalHistory();
+  }
+
+  function openCalcModal() {
+    const d = state.data || {};
+    const slots = getSlotCodes();
+    const icao = slots[state.activeSlot] || d.dest || "BIRK";
+    const info = (d.airport_info || {})[icao] || {};
+    const metar = (d.metar_map || {})[icao] || {};
+    const awos = (d.awos_map || {})[icao] || {};
+    const base = awos.default || Object.values(awos.runways || {})[0] || {};
+
+    const elev = info.elev_ft != null ? info.elev_ft : (metar.elev != null ? Math.round(metar.elev * 3.28084) : 0);
+    const qnh = metar.altim != null ? Math.round(metar.altim) : 1013;
+    const temp = base.tempAir != null ? base.tempAir : (metar.temp != null ? metar.temp : 15);
+    const dewp = metar.dewp != null ? metar.dewp : (temp - 5);
+    const wdir = typeof base.wdir === "number" ? base.wdir : (typeof metar.wdir === "number" ? metar.wdir : 0);
+    const wspd = base.wspd != null ? base.wspd : (metar.wspd || 0);
+
+    document.getElementById("calcTitle").textContent = `CALC — ${icao}`;
+    document.getElementById("calcSub").textContent = `AUTO-FILLED FROM ${icao} LIVE WX`;
+    document.getElementById("cElevInp").value = elev;
+    document.getElementById("cQnhInp").value = qnh;
+    document.getElementById("cTempInp").value = temp;
+    document.getElementById("cDewpInp").value = dewp;
+    document.getElementById("cWdirInp").value = wdir;
+    document.getElementById("cWspdInp").value = wspd;
+
+    updatePerfCalc();
+    updateWindTodCalc();
+    updateFuelResults();
+    document.getElementById("calcModal").classList.add("open");
+    pushModalHistory();
+  }
+
+  function closeCalcModal() {
+    hideAllModalsOnly();
+    popModalHistory();
+  }
+
+  function setCalcTab(tab) {
+    document.getElementById("cTabPerf").classList.toggle("active", tab === "PERF");
+    document.getElementById("cTabWind").classList.toggle("active", tab === "WIND");
+    document.getElementById("cTabFuel").classList.toggle("active", tab === "FUEL");
+    document.getElementById("calcPanePerf").style.display = tab === "PERF" ? "block" : "none";
+    document.getElementById("calcPaneWind").style.display = tab === "WIND" ? "block" : "none";
+    document.getElementById("calcPaneFuel").style.display = tab === "FUEL" ? "block" : "none";
+  }
+
+  function updatePerfCalc() {
+    const elev = parseFloat(document.getElementById("cElevInp").value) || 0;
+    const qnh = parseFloat(document.getElementById("cQnhInp").value) || 1013;
+    const temp = parseFloat(document.getElementById("cTempInp").value);
+    const dewp = parseFloat(document.getElementById("cDewpInp").value);
+
+    const pa = Math.round(elev + (1013 - qnh) * 27);
+    const isaTemp = 15 - (pa / 1000) * 1.98;
+    const da = !isNaN(temp) ? Math.round(pa + 120 * (temp - isaTemp)) : pa;
+
+    document.getElementById("cResPa").textContent = `${pa.toLocaleString()} FT`;
+    document.getElementById("cResDa").textContent = `${da.toLocaleString()} FT`;
+
+    if (!isNaN(temp) && !isNaN(dewp)) {
+      const spread = Math.max(0, temp - dewp);
+      const cb = Math.round(spread * 400);
+      document.getElementById("cResCloud").textContent = `~${cb.toLocaleString()} FT`;
+    } else {
+      document.getElementById("cResCloud").textContent = "--";
+    }
+
+    if (!isNaN(temp)) {
+      const frz = temp <= 0 ? 0 : Math.round(elev + temp * 500);
+      document.getElementById("cResFrz").textContent = temp <= 0 ? "SURFACE (≤ 0°C)" : `~${frz.toLocaleString()} FT MSL`;
+    } else {
+      document.getElementById("cResFrz").textContent = "--";
+    }
+  }
+
+  function updateWindTodCalc() {
+    const crs = parseFloat(document.getElementById("cCrsInp").value) || 0;
+    const tas = parseFloat(document.getElementById("cTasInp").value) || 0;
+    const wdir = parseFloat(document.getElementById("cWdirInp").value) || 0;
+    const wspd = parseFloat(document.getElementById("cWspdInp").value) || 0;
+    const altLoss = parseFloat(document.getElementById("cAltLossInp").value) || 0;
+
+    let gs = tas;
+    if (tas > 0 && wspd >= 0) {
+      const windAngleRad = (wdir - crs) * Math.PI / 180;
+      const sinWca = Math.max(-1, Math.min(1, (wspd / tas) * Math.sin(windAngleRad)));
+      const wcaRad = Math.asin(sinWca);
+      const wcaDeg = Math.round(wcaRad * 180 / Math.PI);
+      const hdg = ((Math.round(crs + wcaDeg) % 360) + 360) % 360;
+      gs = Math.max(1, Math.round(tas * Math.cos(wcaRad) - wspd * Math.cos(windAngleRad)));
+      const wcaTxt = wcaDeg === 0 ? "0°" : (wcaDeg > 0 ? `+${wcaDeg}° R` : `${wcaDeg}° L`);
+      document.getElementById("cResHdg").textContent = `${String(hdg).padStart(3, "0")}° (${wcaTxt})`;
+      document.getElementById("cResGs").textContent = `${gs} KT`;
+    } else {
+      document.getElementById("cResHdg").textContent = "--";
+      document.getElementById("cResGs").textContent = "--";
+    }
+
+    const todNm = (altLoss / 1000) * 3;
+    const fpm = Math.round(gs * 5.3);
+    document.getElementById("cResTod").textContent = `${todNm.toFixed(1)} NM`;
+    document.getElementById("cResFpm").textContent = `${fpm} FPM`;
+  }
+
+  function setFuelType(t) {
+    state.calcFuelType = t;
+    document.getElementById("cFuelAvgas").classList.toggle("active", t === "AVGAS");
+    document.getElementById("cFuelJet").classList.toggle("active", t === "JETA1");
+    updateFuelResults();
+  }
+
+  function syncFuelFromLiters() {
+    const l = parseFloat(document.getElementById("cLitersInp").value);
+    if (!isNaN(l)) document.getElementById("cGalInp").value = (l / 3.78541).toFixed(1);
+    updateFuelResults();
+  }
+
+  function syncFuelFromGal() {
+    const g = parseFloat(document.getElementById("cGalInp").value);
+    if (!isNaN(g)) document.getElementById("cLitersInp").value = Math.round(g * 3.78541);
+    updateFuelResults();
+  }
+
+  function fmtHours(hrs) {
+    if (hrs <= 0) return "0h 00m";
+    const totalMins = Math.floor(hrs * 60);
+    return `${Math.floor(totalMins / 60)}h ${String(totalMins % 60).padStart(2, "0")}m`;
+  }
+
+  function updateFuelResults() {
+    const l = parseFloat(document.getElementById("cLitersInp").value) || 0;
+    const burn = parseFloat(document.getElementById("cBurnInp").value) || 0;
+    const kgPerL = state.calcFuelType === "JETA1" ? 0.80 : 0.72;
+    const kg = Math.round(l * kgPerL);
+    const lbs = Math.round(kg * 2.20462);
+    document.getElementById("cResWt").textContent = `${kg} kg / ${lbs} lbs`;
+
+    if (burn > 0) {
+      const endHrs = l / burn;
+      const resHrs = Math.max(0, endHrs - 0.75);
+      document.getElementById("cResEnd").textContent = fmtHours(endHrs);
+      document.getElementById("cResRes").textContent = fmtHours(resHrs);
+    } else {
+      document.getElementById("cResEnd").textContent = "--";
+      document.getElementById("cResRes").textContent = "--";
+    }
   }
 
   function calcSolarTimesUtc(lat, lon) {
@@ -1081,13 +1339,13 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     st.classList.remove("aging", "stale");
     if (ageMins < 10) {
-      st.innerHTML = `🟢 Updated<br>${state.data.timestamp}`;
+      st.innerHTML = `🟢 ${state.data.timestamp}`;
     } else if (ageMins < 30) {
       st.classList.add("aging");
-      st.innerHTML = `🟡 ${ageMins}m old<br>${state.data.timestamp}`;
+      st.innerHTML = `🟡 ${ageMins}m • ${state.data.timestamp}`;
     } else {
       st.classList.add("stale");
-      st.innerHTML = `🔴 STALE (${ageMins}m)<br>${state.data.timestamp}`;
+      st.innerHTML = `🔴 STALE (${ageMins}m)`;
     }
   }
 
@@ -1379,7 +1637,6 @@ MOBILE_HTML = """<!DOCTYPE html>
     popModalHistory();
   }
 
-
   function updateRoseTfButtons() {
     [15, 30, 60].forEach(m => {
       const el = document.getElementById("tf" + m);
@@ -1418,7 +1675,6 @@ MOBILE_HTML = """<!DOCTYPE html>
       const offX = (center.x - cxTile) * 256;
       const offY = (center.y - cyTile) * 256;
 
-      // Calculate exact pixels-per-nautical-mile at this latitude & zoom 7
       const metersPerPx = (156543.03392 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, z);
       const pxPerNm = 1852 / metersPerPx;
 
@@ -1445,6 +1701,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       wxAnimState.frames = [];
     }
   }
+
   async function loadAndRenderWindRose() {
     const { icao, rwyName, hdg, mins } = state.roseCtx;
     document.getElementById("roseTitle").textContent = `${icao} — ${rwyName} (${String(hdg).padStart(3, "0")}°)`;
@@ -1616,6 +1873,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     renderSpeedSparkline(samples);
   }
+
   function drawSnowflake(ctx, x, y, r, rot) {
     ctx.save();
     ctx.translate(x, y);
@@ -1804,6 +2062,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     svg.innerHTML = sHtml;
   }
+
   try {
     const saved = localStorage.getItem("iceland_dsp_cache");
     if (saved) { state.data = JSON.parse(saved); render(); }
@@ -1814,7 +2073,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     state.isFetching = true;
     if (st && !state.data) {
       st.classList.remove("aging", "stale");
-      st.innerHTML = "Loading<br>AWOS...";
+      st.innerHTML = "Loading...";
     }
     try {
       await loadData();
@@ -1831,7 +2090,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       if (state.data) {
         updateStatusBar();
       } else if (st) {
-        st.innerHTML = "Waking server<br>(~15s)...";
+        st.innerHTML = "Waking (~15s)...";
       }
     }
   }
@@ -1874,7 +2133,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v48";
+const CACHE_NAME = "iceland-dispatch-v50";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
