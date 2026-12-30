@@ -580,6 +580,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:4px 7px; font-family:"SF Mono",Menlo,monospace; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
   .rose-close { background:#334155; border:none; color:#f8fafc; width:30px; height:30px; border-radius:50%; font-weight:800; cursor:pointer; font-size:15px; }
+  .rwy-zoom-wrap { width:100%; max-width:520px; position:relative; }
+  .rwy-zoom-wrap .rwy-card { font-size:1.38em; padding:16px; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
+  .rwy-zoom-wrap .wind-dial { width:96px; height:96px; }
+  .rwy-zoom-wrap .wind-dial svg { width:80px; height:80px; }
+  .rwy-zoom-close { position:absolute; top:-12px; right:-8px; z-index:10; background:#334155; border:2px solid var(--sky); color:#f8fafc; width:34px; height:34px; border-radius:50%; font-weight:800; cursor:pointer; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.6); }
 
   @media (min-width: 700px) {
     .rose-modal { max-width:560px; padding:20px; }
@@ -870,7 +875,13 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-
+  <!-- Full-Screen Runway Card Zoom Modal -->
+  <div class="rose-backdrop" id="rwyZoomModal" onclick="if(event.target===this) closeRwyZoom()">
+    <div class="rwy-zoom-wrap">
+      <button class="rwy-zoom-close" onclick="closeRwyZoom()" aria-label="Close">✕</button>
+      <div id="rwyZoomSlot"></div>
+    </div>
+  </div>
   <!-- Airport Comms, Runways & Twilight Modal -->
   <div class="rose-backdrop" id="apModal" onclick="if(event.target===this) closeApModal()">
     <div class="rose-modal" style="max-height:86vh; overflow-y:auto;">
@@ -911,7 +922,8 @@ MOBILE_HTML = """<!DOCTYPE html>
     zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0"),
     localWindHist: {},
     roseCtx: { icao: "", rwyName: "", hdg: 0, mins: 60 },
-    calcFuelType: "AVGAS"
+    calcFuelType: "AVGAS",
+    zoomCtx: null
   };
 
   try {
@@ -1004,10 +1016,11 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function hideAllModalsOnly() {
-    ["roseModal", "infoModal", "apModal", "calcModal"].forEach(id => {
+    ["roseModal", "infoModal", "apModal", "calcModal", "rwyZoomModal"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.remove("open");
     });
+    state.zoomCtx = null;
     if (wxAnimState.rafId) {
       cancelAnimationFrame(wxAnimState.rafId);
       wxAnimState.rafId = null;
@@ -1030,6 +1043,30 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function closeInfoModal() {
+    hideAllModalsOnly();
+    popModalHistory();
+  }
+  
+  function renderZoomedRunway() {
+    if (!state.zoomCtx || !state.data) return;
+    const { icao, rwyName, hdg } = state.zoomCtx;
+    const slot = document.getElementById("rwyZoomSlot");
+    if (!slot) return;
+    slot.innerHTML = "";
+    const ev = evaluateRunway(icao, rwyName, hdg);
+    slot.appendChild(buildRunwayCard(ev, state.viewMode === "ALL"));
+  }
+
+  function openRwyZoom(icao, rwyName, hdg, evObj) {
+    if (evObj) evObj.stopPropagation();
+    if (!state.data) return;
+    state.zoomCtx = { icao, rwyName, hdg };
+    renderZoomedRunway();
+    document.getElementById("rwyZoomModal").classList.add("open");
+    pushModalHistory();
+  }
+
+  function closeRwyZoom() {
     hideAllModalsOnly();
     popModalHistory();
   }
@@ -1213,6 +1250,8 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function openApModal(icao) {
+    document.getElementById("rwyZoomModal").classList.remove("open");
+    state.zoomCtx = null;       
     const d = state.data || {};
     const info = (d.airport_info || {})[icao] || {};
     const metar = (d.metar_map || {})[icao] || {};
@@ -1484,7 +1523,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 
     const card = document.createElement("div");
     card.className = "rwy-card";
-    card.innerHTML = `<div class="rwy-top"><div>${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp">${tempTxt}</div><div class="rwy-bottom" onclick="openApModal('${icao}')" role="button" tabindex="0" aria-label="Open airport frequencies and info">${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-more">${icao} • MORE ↗</span></div></div>`;
+    card.innerHTML = `<div class="rwy-top"><div style="flex:1; min-width:0; cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp" style="cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${tempTxt}</div><div class="rwy-bottom" onclick="openApModal('${icao}')" role="button" tabindex="0" aria-label="Open airport frequencies and info">${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-more">${icao} • MORE ↗</span></div></div>`;
     return card;
   }
 
@@ -1620,6 +1659,8 @@ MOBILE_HTML = """<!DOCTYPE html>
   }
 
   function openWindRose(icao, rwyName, hdg) {
+    document.getElementById("rwyZoomModal").classList.remove("open");
+    state.zoomCtx = null;
     state.roseCtx = { icao, rwyName, hdg, mins: state.roseCtx.mins || 60 };
     wxAnimState.frames = [];
     wxAnimState.frameIdx = 0;
@@ -2081,6 +2122,10 @@ MOBILE_HTML = """<!DOCTYPE html>
       if (state.data) {
         try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
         updateStatusBar();
+        updateStatusBar();
+        if (document.getElementById("rwyZoomModal").classList.contains("open")) {
+          renderZoomedRunway();
+        }
         if (document.getElementById("roseModal").classList.contains("open")) {
           loadAndRenderWindRose();
         }
@@ -2133,7 +2178,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v50";
+const CACHE_NAME = "iceland-dispatch-v51";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
