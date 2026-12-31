@@ -552,12 +552,17 @@ MOBILE_HTML = """<!DOCTYPE html>
   .info-btn { background:#1e293b; color:#cbd5e1; border:1px solid #64748b; border-radius:8px; height:38px; min-width:38px; padding:0 9px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; cursor:pointer; }
 
   @media (max-width: 430px) {
-    .topbar { row-gap:7px; }
-    .right-tools { display:contents; }
-    .calc-btn { order:2; margin-left:auto; }
-    .tool-divider { display:none; }
-    .status { order:3; flex:1; justify-content:center; }
-    .zoom-grp { order:4; }
+    .topbar { flex-wrap: nowrap; gap: 4px; }
+    .brand-col { gap: 4px; }
+    .title { font-size: 13px; margin-right: 0; }
+    .mode-btn { height: 32px; padding: 0 7px; font-size: 11px; }
+    .info-btn { height: 32px; min-width: 30px; padding: 0 6px; font-size: 12px; }
+    .status { height: 32px; padding: 0 6px; font-size: 10.5px; }
+    .right-tools { gap: 5px; }
+    .calc-btn { height: 32px; padding: 0 8px; font-size: 11px; }
+    .tool-divider { display: none; }
+    .zoom-grp { gap: 3px; }
+    .zoom-grp .btn { height: 32px; padding: 0 7px; font-size: 11px; }
   }
 
   .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
@@ -2466,7 +2471,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v66";
+const CACHE_NAME = "iceland-dispatch-v67";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
