@@ -879,31 +879,42 @@ MOBILE_HTML = """<!DOCTYPE html>
           <div class="calc-res"><span class="lbl">3° DESCENT RATE:</span><strong id="cResFpm">--</strong></div>
         </div>
       </div>
-
       <div id="calcPaneFuel" style="display:none; flex:1; flex-direction:column; justify-content:space-between;">
         <div>
           <div class="tf-row" style="margin-bottom:10px;">
-            <button class="tf-btn active" id="cFuelAvgas" onclick="setFuelType('AVGAS')">100LL AVGAS</button>
-            <button class="tf-btn" id="cFuelJet" onclick="setFuelType('JETA1')">JET-A1</button>
+            <button type="button" class="tf-btn active" id="cFuelAvgas" onclick="setFuelType('AVGAS')">100LL AVGAS</button>
+            <button type="button" class="tf-btn" id="cFuelJet" onclick="setFuelType('JETA1')">JET-A1</button>
           </div>
-          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
-            <div class="field-grp">
-              <label class="field-lbl" for="cLitersInp">LITERS</label>
-              <input class="calc-inp" id="cLitersInp" type="number" value="150" oninput="syncFuelFromLiters()" />
+          <div style="margin-bottom:10px;">
+            <div class="limit-row" style="margin-top:0; margin-bottom:5px;">
+              <div class="field-grp">
+                <label class="field-lbl" id="cFuelAmtLbl" for="cFuelAmtInp">FUEL ON BOARD (LITERS)</label>
+                <input class="calc-inp" id="cFuelAmtInp" type="number" step="any" value="150" oninput="updateFuelResults()" />
+              </div>
             </div>
-            <div class="field-grp">
-              <label class="field-lbl" for="cGalInp">US GALLONS</label>
-              <input class="calc-inp" id="cGalInp" type="number" value="39.6" step="0.1" oninput="syncFuelFromGal()" />
+            <div class="tf-row" style="margin-bottom:4px; gap:6px;">
+              <button type="button" class="tf-btn active" id="cFuelUnitL" style="padding:6px 0; font-size:11.5px;" onclick="setFuelAmtUnit('L')">LITERS</button>
+              <button type="button" class="tf-btn" id="cFuelUnitUS" style="padding:6px 0; font-size:11.5px;" onclick="setFuelAmtUnit('US')">US GAL</button>
+              <button type="button" class="tf-btn" id="cFuelUnitUK" style="padding:6px 0; font-size:11.5px;" onclick="setFuelAmtUnit('UK')">UK GAL</button>
+            </div>
+            <div id="cFuelConvStrip" style="text-align:center; font-size:11.5px; color:var(--sky); background:#0f172a; border:1px solid var(--border); border-radius:6px; padding:5px 8px;">
+              150.0 L &nbsp;•&nbsp; 39.6 US GAL &nbsp;•&nbsp; 33.0 UK GAL
             </div>
           </div>
-          <div class="limit-row" style="margin-top:0; margin-bottom:10px;">
-            <div class="field-grp">
-              <label class="field-lbl" for="cBurnInp">BURN (L/HR)</label>
-              <input class="calc-inp" id="cBurnInp" type="number" value="32" oninput="updateFuelResults()" />
+          <div style="margin-bottom:10px;">
+            <div class="limit-row" style="margin-top:0; margin-bottom:5px;">
+              <div class="field-grp">
+                <label class="field-lbl" id="cBurnLbl" for="cBurnInp">FUEL BURN (L/HR)</label>
+                <input class="calc-inp" id="cBurnInp" type="number" step="any" value="32" oninput="updateFuelResults()" />
+              </div>
+            </div>
+            <div class="tf-row" style="margin-bottom:0; gap:6px;">
+              <button type="button" class="tf-btn active" id="cBurnUnitL" style="padding:6px 0; font-size:11.5px;" onclick="setFuelBurnUnit('L')">L / HR</button>
+              <button type="button" class="tf-btn" id="cBurnUnitUS" style="padding:6px 0; font-size:11.5px;" onclick="setFuelBurnUnit('US')">US GPH</button>
+              <button type="button" class="tf-btn" id="cBurnUnitUK" style="padding:6px 0; font-size:11.5px;" onclick="setFuelBurnUnit('UK')">UK GPH</button>
             </div>
           </div>
         </div>
-
         <div class="ap-sec" style="margin-bottom:0;">
           <div class="calc-res"><span class="lbl">FUEL WEIGHT:</span><strong id="cResWt" style="color:var(--sky)">--</strong></div>
           <div class="calc-res"><span class="lbl">TOTAL ENDURANCE:</span><strong id="cResEnd" style="color:var(--green)">--</strong></div>
@@ -982,7 +993,9 @@ MOBILE_HTML = """<!DOCTYPE html>
     zoom: parseFloat(localStorage.getItem("iceland_dsp_zoom") || "1.0"),
     localWindHist: {},
     roseCtx: { icao: "", rwyName: "", hdg: 0, mins: 60 },
-    calcFuelType: "AVGAS",
+    calcFuelType: localStorage.getItem("iceland_dsp_fuel_type") || "AVGAS",
+    calcFuelAmtUnit: localStorage.getItem("iceland_dsp_fuel_amt_unit") || "L",
+    calcFuelBurnUnit: localStorage.getItem("iceland_dsp_fuel_burn_unit") || "L",
     zoomCtx: null
   };
 
@@ -1195,6 +1208,9 @@ function closeCatModal() {
     updateFuelResults();
     document.getElementById("calcModal").classList.add("open");
     pushModalHistory();
+    setFuelType(state.calcFuelType);
+    setFuelAmtUnit(state.calcFuelAmtUnit);
+    setFuelBurnUnit(state.calcFuelBurnUnit);
   }
 
   function closeCalcModal() {
@@ -1269,22 +1285,65 @@ function closeCatModal() {
     document.getElementById("cResFpm").textContent = `${fpm} FPM`;
   }
 
+  const FUEL_TO_LITERS = {
+    L: 1,
+    US: 3.785411784,
+    UK: 4.54609
+  };
+
+  const FUEL_UNIT_NAMES = {
+    L: { amt: "LITERS", burn: "L/HR" },
+    US: { amt: "US GALLONS", burn: "US GAL/HR" },
+    UK: { amt: "UK GALLONS", burn: "UK GAL/HR" }
+  };
+
   function setFuelType(t) {
     state.calcFuelType = t;
-    document.getElementById("cFuelAvgas").classList.toggle("active", t === "AVGAS");
-    document.getElementById("cFuelJet").classList.toggle("active", t === "JETA1");
+    try { localStorage.setItem("iceland_dsp_fuel_type", t); } catch (e) {}
+    document.getElementById("cFuelAvgas")?.classList.toggle("active", t === "AVGAS");
+    document.getElementById("cFuelJet")?.classList.toggle("active", t === "JETA1");
     updateFuelResults();
   }
 
-  function syncFuelFromLiters() {
-    const l = parseFloat(document.getElementById("cLitersInp").value);
-    if (!isNaN(l)) document.getElementById("cGalInp").value = (l / 3.78541).toFixed(1);
+  function setFuelAmtUnit(newUnit) {
+    const oldUnit = state.calcFuelAmtUnit;
+    const inp = document.getElementById("cFuelAmtInp");
+    const val = parseFloat(inp.value);
+
+    if (oldUnit !== newUnit && !isNaN(val) && val > 0) {
+      const liters = val * FUEL_TO_LITERS[oldUnit];
+      const converted = liters / FUEL_TO_LITERS[newUnit];
+      inp.value = newUnit === "L" ? Math.round(converted * 10) / 10 : converted.toFixed(1);
+    }
+
+    state.calcFuelAmtUnit = newUnit;
+    try { localStorage.setItem("iceland_dsp_fuel_amt_unit", newUnit); } catch (e) {}
+    ["L", "US", "UK"].forEach(u => {
+      document.getElementById("cFuelUnit" + u)?.classList.toggle("active", u === newUnit);
+    });
+    const lbl = document.getElementById("cFuelAmtLbl");
+    if (lbl) lbl.textContent = `FUEL ON BOARD (${FUEL_UNIT_NAMES[newUnit].amt})`;
     updateFuelResults();
   }
 
-  function syncFuelFromGal() {
-    const g = parseFloat(document.getElementById("cGalInp").value);
-    if (!isNaN(g)) document.getElementById("cLitersInp").value = Math.round(g * 3.78541);
+  function setFuelBurnUnit(newUnit) {
+    const oldUnit = state.calcFuelBurnUnit;
+    const inp = document.getElementById("cBurnInp");
+    const val = parseFloat(inp.value);
+
+    if (oldUnit !== newUnit && !isNaN(val) && val > 0) {
+      const lph = val * FUEL_TO_LITERS[oldUnit];
+      const converted = lph / FUEL_TO_LITERS[newUnit];
+      inp.value = newUnit === "L" ? Math.round(converted * 10) / 10 : converted.toFixed(1);
+    }
+
+    state.calcFuelBurnUnit = newUnit;
+    try { localStorage.setItem("iceland_dsp_fuel_burn_unit", newUnit); } catch (e) {}
+    ["L", "US", "UK"].forEach(u => {
+      document.getElementById("cBurnUnit" + u)?.classList.toggle("active", u === newUnit);
+    });
+    const lbl = document.getElementById("cBurnLbl");
+    if (lbl) lbl.textContent = `FUEL BURN (${FUEL_UNIT_NAMES[newUnit].burn})`;
     updateFuelResults();
   }
 
@@ -1295,22 +1354,35 @@ function closeCatModal() {
   }
 
   function updateFuelResults() {
-    const l = parseFloat(document.getElementById("cLitersInp").value) || 0;
-    const burn = parseFloat(document.getElementById("cBurnInp").value) || 0;
+    const rawAmt = parseFloat(document.getElementById("cFuelAmtInp")?.value) || 0;
+    const rawBurn = parseFloat(document.getElementById("cBurnInp")?.value) || 0;
+
+    const liters = rawAmt * FUEL_TO_LITERS[state.calcFuelAmtUnit];
+    const burnLph = rawBurn * FUEL_TO_LITERS[state.calcFuelBurnUnit];
+
+    const usGal = liters / FUEL_TO_LITERS.US;
+    const ukGal = liters / FUEL_TO_LITERS.UK;
+    const strip = document.getElementById("cFuelConvStrip");
+    if (strip) {
+      strip.innerHTML = `${liters.toFixed(1)} L &nbsp;•&nbsp; ${usGal.toFixed(1)} US GAL &nbsp;•&nbsp; ${ukGal.toFixed(1)} UK GAL`;
+    }
+
     const kgPerL = state.calcFuelType === "JETA1" ? 0.80 : 0.72;
-    const kg = Math.round(l * kgPerL);
+    const kg = Math.round(liters * kgPerL);
     const lbs = Math.round(kg * 2.20462);
     document.getElementById("cResWt").textContent = `${kg} kg / ${lbs} lbs`;
 
-    if (burn > 0) {
-      const endHrs = l / burn;
+    if (burnLph > 0 && liters > 0) {
+      const endHrs = liters / burnLph;
       const resHrs = Math.max(0, endHrs - 0.75);
       document.getElementById("cResEnd").textContent = fmtHours(endHrs);
       document.getElementById("cResRes").textContent = fmtHours(resHrs);
     } else {
-      document.getElementById("cResEnd").textContent = "--";
-      document.getElementById("cResRes").textContent = "--";}
+      document.getElementById("cResEnd").textContent = "0h 00m";
+      document.getElementById("cResRes").textContent = "0h 00m";
     }
+  }
+
   function setCalcTab(tab) {
     ["Perf", "Wind", "Fuel", "Time"].forEach(t => {
       const btn = document.getElementById("cTab" + t);
@@ -2358,7 +2430,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v62";
+const CACHE_NAME = "iceland-dispatch-v64";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
