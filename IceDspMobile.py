@@ -807,6 +807,7 @@ MOBILE_HTML = """<!DOCTYPE html>
         <button class="tf-btn active" id="cTabPerf" onclick="setCalcTab('PERF')">PERF</button>
         <button class="tf-btn" id="cTabWind" onclick="setCalcTab('WIND')">WIND / TOD</button>
         <button class="tf-btn" id="cTabFuel" onclick="setCalcTab('FUEL')">FUEL</button>
+        <button class="tf-btn" id="cTabTime" onclick="setCalcTab('TIME')">TIME</button>
       </div>
 
       <div id="calcPanePerf" style="flex:1; display:flex; flex-direction:column; justify-content:space-between;">
@@ -902,10 +903,34 @@ MOBILE_HTML = """<!DOCTYPE html>
             </div>
           </div>
         </div>
+
         <div class="ap-sec" style="margin-bottom:0;">
           <div class="calc-res"><span class="lbl">FUEL WEIGHT:</span><strong id="cResWt" style="color:var(--sky)">--</strong></div>
           <div class="calc-res"><span class="lbl">TOTAL ENDURANCE:</span><strong id="cResEnd" style="color:var(--green)">--</strong></div>
           <div class="calc-res"><span class="lbl">WITH 45M RESERVE:</span><strong id="cResRes">--</strong></div>
+        </div>
+      </div>
+      <div id="calcPaneTime" style="display:none; flex:1; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="limit-row" style="margin-top:0; margin-bottom:8px; gap:6px;">
+            <div class="field-grp" style="flex:1;">
+              <label class="field-lbl" for="cTimeInp">MINS OR H.MM (E.G. 45+35+1.20)</label>
+              <input class="calc-inp" id="cTimeInp" type="text" inputmode="decimal" placeholder="45+35+65" style="text-align:left; padding-left:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addLogbookTime();}" />
+            </div>
+            <button class="btn" style="height:50px; padding:0 14px; font-size:15px;" onclick="addLogbookTime()">+ ADD</button>
+          </div>
+          <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <button class="tf-btn" style="padding:6px 0; font-size:11.5px;" onclick="undoLogbookTime()">UNDO LAST</button>
+            <button class="tf-btn" style="padding:6px 0; font-size:11.5px; color:var(--red);" onclick="clearLogbookTime()">CLEAR ALL</button>
+          </div>
+          <div id="cTimeTape" style="background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:8px 10px; height:115px; overflow-y:auto; font-size:12.5px; color:#cbd5e1; margin-bottom:8px;">
+            <span style="color:var(--muted);">Tape empty — type e.g. 45+35+65 and press Enter</span>
+          </div>
+        </div>
+        <div class="ap-sec" style="margin-bottom:0;">
+          <div class="calc-res"><span class="lbl">TOTAL TIME (HH:MM):</span><strong id="cResTimeHm" style="color:var(--green); font-size:17px;">0:00</strong></div>
+          <div class="calc-res"><span class="lbl">DECIMAL HOURS:</span><strong id="cResTimeDec" style="color:var(--sky)">0.00 hrs</strong></div>
+          <div class="calc-res"><span class="lbl">ENTRIES COUNTED:</span><strong id="cResTimeCnt">0</strong></div>
         </div>
       </div>
     </div>
@@ -1284,9 +1309,113 @@ function closeCatModal() {
       document.getElementById("cResRes").textContent = fmtHours(resHrs);
     } else {
       document.getElementById("cResEnd").textContent = "--";
-      document.getElementById("cResRes").textContent = "--";
+      document.getElementById("cResRes").textContent = "--";}
+    }
+  function setCalcTab(tab) {
+    ["Perf", "Wind", "Fuel", "Time"].forEach(t => {
+      const btn = document.getElementById("cTab" + t);
+      const pane = document.getElementById("calcPane" + t);
+      const isMatch = tab === t.toUpperCase();
+      if (btn) btn.classList.toggle("active", isMatch);
+      if (pane) pane.style.display = isMatch ? "flex" : "none";
+    });
+    if (tab === "TIME") {
+      renderLogbookTime();
+      setTimeout(() => document.getElementById("cTimeInp")?.focus(), 50);
     }
   }
+
+  let logbookEntries = [];
+  try {
+    const savedTime = localStorage.getItem("iceland_dsp_logtime");
+    if (savedTime) logbookEntries = JSON.parse(savedTime);
+  } catch (e) {}
+
+  function parseTimeToken(tok) {
+    const s = tok.trim();
+    if (!s) return null;
+    const sign = s.startsWith("-") ? -1 : 1;
+    const clean = s.replace(/^[+-]/, "");
+    if (!clean) return null;
+
+    if (clean.includes(":") || clean.includes(".")) {
+      const sep = clean.includes(":") ? ":" : ".";
+      const [hStr, mStr = "0"] = clean.split(sep);
+      const h = parseInt(hStr || "0", 10);
+      const m = parseInt(mStr.padEnd(2, "0").slice(0, 2), 10);
+      if (isNaN(h) || isNaN(m)) return null;
+      return sign * (h * 60 + m);
+    }
+    const mins = parseInt(clean, 10);
+    return isNaN(mins) ? null : sign * mins;
+  }
+
+  function formatMinsHm(totalMins) {
+    const neg = totalMins < 0;
+    const abs = Math.abs(Math.round(totalMins));
+    const h = Math.floor(abs / 60);
+    const m = abs % 60;
+    return `${neg ? "-" : ""}${h}:${String(m).padStart(2, "0")}`;
+  }
+
+  function addLogbookTime() {
+    const inp = document.getElementById("cTimeInp");
+    const raw = (inp.value || "").replace(/,/g, "+").trim();
+    if (!raw) return;
+
+    const tokens = raw.match(/[+-]?[^+-]+/g) || [];
+    let added = false;
+    tokens.forEach(tok => {
+      const mins = parseTimeToken(tok);
+      if (mins !== null && mins !== 0) {
+        logbookEntries.push({ raw: tok.trim(), mins });
+        added = true;
+      }
+    });
+
+    if (added) {
+      inp.value = "";
+      try { localStorage.setItem("iceland_dsp_logtime", JSON.stringify(logbookEntries)); } catch (e) {}
+      renderLogbookTime();
+    }
+  }
+
+  function undoLogbookTime() {
+    if (!logbookEntries.length) return;
+    logbookEntries.pop();
+    try { localStorage.setItem("iceland_dsp_logtime", JSON.stringify(logbookEntries)); } catch (e) {}
+    renderLogbookTime();
+  }
+
+  function clearLogbookTime() {
+    logbookEntries = [];
+    try { localStorage.removeItem("iceland_dsp_logtime"); } catch (e) {}
+    renderLogbookTime();
+  }
+
+  function renderLogbookTime() {
+    const totalMins = logbookEntries.reduce((sum, e) => sum + e.mins, 0);
+    document.getElementById("cResTimeHm").textContent = formatMinsHm(totalMins);
+    document.getElementById("cResTimeDec").textContent = `${(totalMins / 60).toFixed(2)} hrs`;
+    document.getElementById("cResTimeCnt").textContent = String(logbookEntries.length);
+
+    const tape = document.getElementById("cTimeTape");
+    if (!logbookEntries.length) {
+      tape.innerHTML = `<span style="color:var(--muted);">Tape empty — type e.g. 45+35+65 and press Enter</span>`;
+      return;
+    }
+    let running = 0;
+    tape.innerHTML = logbookEntries.map((e, idx) => {
+      running += e.mins;
+      const sign = e.mins >= 0 ? "+" : "-";
+      return `<div style="display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px solid rgba(51,65,85,0.35);">
+        <span>#${idx + 1}: <strong style="color:#f8fafc;">${sign}${formatMinsHm(Math.abs(e.mins))}</strong> <span style="color:var(--muted);">(${e.raw})</span></span>
+        <span style="color:var(--sky);">= ${formatMinsHm(running)}</span>
+      </div>`;
+    }).join("");
+    tape.scrollTop = tape.scrollHeight;
+  }
+
   function calcSolarTimesUtc(lat, lon) {
     if (lat == null || lon == null) return null;
     const now = new Date();
@@ -2229,7 +2358,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v61";
+const CACHE_NAME = "iceland-dispatch-v62";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
