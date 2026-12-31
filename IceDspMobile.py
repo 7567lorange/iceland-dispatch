@@ -485,6 +485,42 @@ def fetch_radar_tile(path, z, x, y):
         return png_bytes
     except Exception:
         return None
+        
+def make_icon_png(size=512):
+    rows = []
+    cx = cy = size / 2.0
+    r_outer = size * 0.42
+    r_inner = size * 0.39
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            dx, dy = x - cx, y - cy
+            dist = (dx * dx + dy * dy) ** 0.5
+            r, g, b = 15, 23, 42
+            if r_inner <= dist <= r_outer:
+                r, g, b = 56, 189, 248
+            nx, ny = dx / size, dy / size
+            in_fuselage = abs(nx) <= 0.032 and -0.26 <= ny <= 0.25
+            in_wings = abs(nx) <= 0.26 and (-0.04 + abs(nx) * 0.28) <= ny <= (0.04 + abs(nx) * 0.18)
+            in_tail = abs(nx) <= 0.10 and (0.17 + abs(nx) * 0.35) <= ny <= (0.23 + abs(nx) * 0.25)
+            if in_fuselage or in_wings or in_tail:
+                r, g, b = 248, 250, 252
+            row.extend((r, g, b, 255))
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+ICON_192_PNG = make_icon_png(192)
+ICON_PNG = make_icon_png(512)
+import base64
+ICON_DATA_URI = "data:image/png;base64," + base64.b64encode(ICON_PNG).decode("ascii")
+        
 
 MOBILE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8" />
@@ -493,8 +529,8 @@ MOBILE_HTML = """<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Iceland Dispatch</title>
 <link rel="manifest" href="/manifest.json" />
-<link rel="icon" type="image/png" href="/icon.png" />
-<link rel="apple-touch-icon" href="/icon.png" />
+<link rel="icon" type="image/png" href=\"""" + ICON_DATA_URI + """\" />
+<link rel="apple-touch-icon" sizes="180x180" href=\"""" + ICON_DATA_URI + """\" />
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --sky:#38bdf8; --green:#4ade80; --amber:#facc15; --red:#f87171; --text:#f1f5f9; --muted:#94a3b8; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -2430,10 +2466,10 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v64";
+const CACHE_NAME = "iceland-dispatch-v66";
 self.addEventListener("install", e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json"])));
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(
@@ -2462,38 +2498,6 @@ self.addEventListener("fetch", e => {
 """
 
 
-def make_icon_png(size=512):
-    rows = []
-    cx = cy = size / 2.0
-    r_outer = size * 0.42
-    r_inner = size * 0.39
-    for y in range(size):
-        row = bytearray([0])
-        for x in range(size):
-            dx, dy = x - cx, y - cy
-            dist = (dx * dx + dy * dy) ** 0.5
-            r, g, b = 15, 23, 42
-            if r_inner <= dist <= r_outer:
-                r, g, b = 56, 189, 248
-            nx, ny = dx / size, dy / size
-            in_fuselage = abs(nx) <= 0.032 and -0.26 <= ny <= 0.25
-            in_wings = abs(nx) <= 0.26 and (-0.04 + abs(nx) * 0.28) <= ny <= (0.04 + abs(nx) * 0.18)
-            in_tail = abs(nx) <= 0.10 and (0.17 + abs(nx) * 0.35) <= ny <= (0.23 + abs(nx) * 0.25)
-            if in_fuselage or in_wings or in_tail:
-                r, g, b = 248, 250, 252
-            row.extend((r, g, b, 255))
-        rows.append(bytes(row))
-    raw = b"".join(rows)
-
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-
-
-ICON_PNG = make_icon_png(512)
-
 MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
     "short_name": "Iceland Dispatch",
@@ -2504,7 +2508,8 @@ MANIFEST_JSON = json.dumps({
     "background_color": "#0f172a",
     "theme_color": "#0f172a",
     "icons": [
-        {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
     ],
 })
 
@@ -2521,10 +2526,12 @@ class MobileHandler(BaseHTTPRequestHandler):
 
     def _handle_get(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/icon.png":
-            body = ICON_PNG
+        if parsed.path in ("/icon.png", "/icon-192.png"):
+            body = ICON_192_PNG if parsed.path == "/icon-192.png" else ICON_PNG
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
             self.end_headers()
             self.wfile.write(body)
         elif parsed.path == "/sw.js":
