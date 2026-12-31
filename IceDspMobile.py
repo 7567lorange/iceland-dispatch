@@ -551,18 +551,18 @@ MOBILE_HTML = """<!DOCTYPE html>
   .mode-btn.comm { background:#0284c7; color:white; border-color:var(--sky); }
   .info-btn { background:#1e293b; color:#cbd5e1; border:1px solid #64748b; border-radius:8px; height:38px; min-width:38px; padding:0 9px; font-family:"SF Mono",Menlo,monospace; font-weight:800; font-size:13px; cursor:pointer; }
 
-  @media (max-width: 430px) {
+  @media (max-width: 480px) {
     .topbar { flex-wrap: nowrap; gap: 4px; }
-    .brand-col { gap: 4px; }
+    .brand-col { gap: 4px; flex-shrink: 0; }
     .title { font-size: 13px; margin-right: 0; }
-    .mode-btn { height: 32px; padding: 0 7px; font-size: 11px; }
-    .info-btn { height: 32px; min-width: 30px; padding: 0 6px; font-size: 12px; }
-    .status { height: 32px; padding: 0 6px; font-size: 10.5px; }
-    .right-tools { gap: 5px; }
-    .calc-btn { height: 32px; padding: 0 8px; font-size: 11px; }
+    .mode-btn { height: 32px; padding: 0 7px; font-size: 11px; flex-shrink: 0; }
+    .info-btn { height: 32px; min-width: 30px; padding: 0 6px; font-size: 12px; flex-shrink: 0; }
+    .status { height: 32px; padding: 0 6px; font-size: 10.5px; flex-shrink: 0; }
+    .right-tools { gap: 5px; flex-shrink: 0; }
+    .calc-btn { height: 32px; padding: 0 8px; font-size: 11px; flex-shrink: 0; }
     .tool-divider { display: none; }
-    .zoom-grp { gap: 3px; }
-    .zoom-grp .btn { height: 32px; padding: 0 7px; font-size: 11px; }
+    .zoom-grp { gap: 3px; flex-shrink: 0; }
+    .zoom-grp .btn { height: 32px; padding: 0 7px; font-size: 11px; flex-shrink: 0; }
   }
 
   .disclaimer { background:#1e293b; border-left:3px solid var(--amber); border-radius:6px; padding:7px 10px; margin-bottom:9px; font-size:11.5px; line-height:1.38; color:#cbd5e1; }
@@ -2471,7 +2471,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v67";
+const CACHE_NAME = "iceland-dispatch-v69";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
@@ -2489,19 +2489,21 @@ self.addEventListener("fetch", e => {
     e.respondWith(fetch(e.request));
     return;
   }
-  e.respondWith(
-    caches.match(e.request).then(cached => {
-      const net = fetch(e.request).then(res => {
+  if (e.request.mode === "navigate" || url.pathname === "/") {
+    e.respondWith(
+      fetch(e.request).then(res => {
         const clone = res.clone();
         caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
         return res;
-      }).catch(() => cached);
-      return cached || net;
-    })
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  e.respondWith(
+    caches.match(e.request).then(cached => cached || fetch(e.request))
   );
 });
 """
-
 
 MANIFEST_JSON = json.dumps({
     "name": "Iceland Pilot Dispatch",
