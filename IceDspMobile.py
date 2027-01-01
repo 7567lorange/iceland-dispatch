@@ -625,6 +625,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-zoom-wrap .rwy-card { font-size:1.85em; padding:22px 18px; height:76vh; max-height:88vh; justify-content:space-between; border:2px solid var(--sky); box-shadow:0 20px 50px rgba(0,0,0,0.85); }
   .rwy-zoom-wrap .wind-dial { width:118px; height:118px; }
   .rwy-zoom-wrap .wind-dial svg { width:98px; height:98px; }
+  .rwy-zoom-snow { display:none; }
+  .rwy-zoom-wrap .rwy-zoom-snow { display:block; background:#0f172a; border:1px solid rgba(250,204,21,0.45); border-radius:8px; padding:8px 10px; font-size:0.46em; line-height:1.4; color:#fde047; overflow-y:auto; max-height:24vh; overflow-wrap:anywhere; margin:4px 0; }
+  .rwy-zoom-snow-lbl { font-size:0.85em; font-weight:800; color:var(--amber); letter-spacing:0.4px; margin-bottom:3px; }  
   .info-list { font-size:14px; line-height:1.55; color:#cbd5e1; margin-bottom:10px; }
   .ap-sec { background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
   .ap-sec-hdr { font-size:11.5px; font-weight:800; color:var(--sky); letter-spacing:0.5px; margin-bottom:8px; }
@@ -1602,12 +1605,7 @@ function closeCatModal() {
       : `<div style="font-size:11.5px; color:var(--muted);">Runway dimensions not cached for this field</div>`;
 
     const snowSec = document.getElementById("apSnowSec");
-    if (snow.raw) {
-      snowSec.style.display = "block";
-      document.getElementById("apSnowTxt").textContent = snow.raw;
-    } else {
-      snowSec.style.display = "none";
-    }
+    if (snowSec) snowSec.style.display = "none";
 
     document.getElementById("apModal").classList.add("open");
     pushModalHistory();
@@ -1824,12 +1822,17 @@ function closeCatModal() {
       badgeHtml = `<div class="best-tag ${badge.cls}">${badge.text}</div>`;
     }
 
-    const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
+   const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
+   const snowRaw = (((state.data.snowtam_map || {})[icao]) || {}).raw || "";
+   const snowHtml = snowRaw
+     ? `<div class="rwy-zoom-snow"><div class="rwy-zoom-snow-lbl">ACTIVE SNOWTAM</div>${snowRaw}</div>`
+     : "";
 
     const card = document.createElement("div");
     card.className = "rwy-card";
-    card.innerHTML = `<div class="rwy-top"><div style="flex:1; min-width:0; cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp" style="cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${tempTxt}</div><div class="rwy-bottom" onclick="openApModal('${icao}')" role="button" tabindex="0" aria-label="Open airport frequencies and info">${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-more">${icao} • MORE ↗</span></div></div>`;
+    card.innerHTML = `<div class="rwy-top"><div style="flex:1; min-width:0; cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp" style="cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${tempTxt}</div>${snowHtml}<div class="rwy-bottom" onclick="openApModal('${icao}')" role="button" tabindex="0" aria-label="Open airport frequencies and info">${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-more">${icao} • MORE ↗</span></div></div>`;
     return card;
+
   }
 
   function formatWindSummary(icao) {
@@ -2474,7 +2477,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v73";
+const CACHE_NAME = "iceland-dispatch-v75";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
