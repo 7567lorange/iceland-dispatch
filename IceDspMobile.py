@@ -1566,7 +1566,12 @@ MOBILE_HTML = """<!DOCTYPE html>
       dusk: eventUtc(96, false),
     };
   }
-
+  function openRwyZoomFromApModal(icao, rwyName, hdg) {
+    document.getElementById("apModal").classList.remove("open");
+    state.zoomCtx = { icao, rwyName, hdg };
+    renderZoomedRunway();
+    document.getElementById("rwyZoomModal").classList.add("open");
+  }
   function openApModal(icao) {
     document.getElementById("rwyZoomModal").classList.remove("open");
     state.zoomCtx = null;
@@ -1600,11 +1605,18 @@ MOBILE_HTML = """<!DOCTYPE html>
       ? freqs.map(([t, f]) => `<div><span class="lbl">${t}:</span> <strong>${f || ""}</strong></div>`).join("")
       : `<div style="color:var(--muted);">No frequencies listed</div>`;
 
+    const cachedRwys = (d.runway_cache || {})[icao] || [];
     const rwys = info.rwys && info.rwys.length ? info.rwys : [];
     document.getElementById("apRwyList").innerHTML = rwys.length
       ? rwys.map(([rid, lm, wm, surf]) => {
           const dimTxt = (lm && wm) ? `${lm} × ${wm}m (${Math.round(lm * 3.28084)}ft)` : "";
-          return `<div class="ap-row"><strong>RWY ${rid}</strong><span>${dimTxt} ${surf ? "• " + surf : ""}</span></div>`;
+          const ends = rid.split("/").map(e => `RWY ${e.trim()}`);
+          const btns = ends.map(rName => {
+            const found = cachedRwys.find(([name]) => name === rName);
+            const hdg = found ? found[1] : (parseInt(rName.replace(/\D/g, ""), 10) * 10) % 360;
+            return `<span class="rwy-more" style="cursor:pointer; margin-left:6px;" onclick="openRwyZoomFromApModal('${icao}','${rName}',${hdg})">${rName.replace("RWY ", "")} WX ↗</span>`;
+          }).join("");
+          return `<div class="ap-row" style="flex-wrap:wrap; gap:4px;"><div><strong>RWY ${rid}</strong> <span style="font-size:0.85em; color:var(--muted);">${dimTxt}${surf ? " • " + surf : ""}</span></div><div>${btns}</div></div>`;
         }).join("")
       : `<div style="font-size:11.5px; color:var(--muted);">Runway dimensions not cached for this field</div>`;
 
@@ -2491,7 +2503,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v83";
+const CACHE_NAME = "iceland-dispatch-v84";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
