@@ -975,7 +975,7 @@ MOBILE_HTML = """<!DOCTYPE html>
           <div class="limit-row" style="margin-top:0; margin-bottom:6px; gap:6px;">
             <div class="field-grp" style="flex:1; min-width:0;">
               <label class="field-lbl" for="cTimeInp">MINS OR H.MM (E.G. 45+35+1.20)</label>
-              <input class="calc-inp" id="cTimeInp" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="45+35+65" style="text-align:left; padding-left:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addLogbookTime();}" />              
+              <input class="calc-inp" id="cTimeInp" type="text" inputmode="decimal" autocomplete="off" placeholder="45+35+65" style="text-align:left; padding-left:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addLogbookTime();}" />
             </div>
             <button type="button" class="btn" style="height:50px; padding:0 14px; font-size:15px; flex-shrink:0;" onclick="addLogbookTime()">+ ADD</button>
           </div>
@@ -2491,7 +2491,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v81";
+const CACHE_NAME = "iceland-dispatch-v82";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
