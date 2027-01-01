@@ -2,6 +2,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import base64
 import json
 import math
 import os
@@ -257,7 +258,6 @@ def fetch_isavia_awos(airports):
                 wgst = val("windSpeed2MinutesMax")
                 if wgst is None:
                     wgst = val("windSpeed10MinutesMax")
-
                 if wdir is None and wspd is None:
                     return None
                 return {
@@ -687,7 +687,7 @@ MOBILE_HTML = """<!DOCTYPE html>
         <button class="btn" onclick="changeZoom(0.1)">A+</button>
       </div>
     </div>
-  </div> <!-- 👈 END OF TOPBAR: PASTE RIGHT BELOW THIS LINE -->
+  </div>
 
   <div class="route-row">
     <div class="field-grp">
@@ -725,11 +725,11 @@ MOBILE_HTML = """<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="rwy-grid" id="rwyGrid"></div> <!-- 👈 THIS SHOULD BE RIGHT BELOW IT -->
+  <div class="rwy-grid" id="rwyGrid"></div>
   <div class="quick-links" id="quickLinks"></div>
   <div id="feedArea"></div>
   <div class="disclaimer" style="margin-top:14px; margin-bottom:0;">
-  <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
+    <strong>FOR SITUATIONAL AWARENESS &amp; TRAINING ONLY.</strong> Not certified for operational flight planning. Always verify official weather, NOTAMs, and runway conditions via <a href="https://flugplan.is" target="_top">Flugplan.is</a> and Isavia before flight.
   </div>
 
   <div class="rose-backdrop" id="roseModal" onclick="if(event.target===this) closeWindRose()">
@@ -772,6 +772,7 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
+
   <div class="rose-backdrop" id="catModal" onclick="if(event.target===this) closeCatModal()">
     <div class="rose-modal">
       <div class="rose-hdr">
@@ -804,7 +805,8 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-    <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
+
+  <div class="rose-backdrop" id="infoModal" onclick="if(event.target===this) closeInfoModal()">
     <div class="rose-modal">
       <div class="rose-hdr">
         <div>
@@ -924,6 +926,7 @@ MOBILE_HTML = """<!DOCTYPE html>
           <div class="calc-res"><span class="lbl">3° DESCENT RATE:</span><strong id="cResFpm">--</strong></div>
         </div>
       </div>
+
       <div id="calcPaneFuel" style="display:none; flex:1; flex-direction:column; justify-content:space-between;">
         <div>
           <div class="tf-row" style="margin-bottom:10px;">
@@ -966,21 +969,25 @@ MOBILE_HTML = """<!DOCTYPE html>
           <div class="calc-res"><span class="lbl">WITH 45M RESERVE:</span><strong id="cResRes">--</strong></div>
         </div>
       </div>
+
       <div id="calcPaneTime" style="display:none; flex:1; flex-direction:column; justify-content:space-between;">
         <div>
-          <div class="limit-row" style="margin-top:0; margin-bottom:8px; gap:6px;">
-            <div class="field-grp" style="flex:1;">
+          <div class="limit-row" style="margin-top:0; margin-bottom:6px; gap:6px;">
+            <div class="field-grp" style="flex:1; min-width:0;">
               <label class="field-lbl" for="cTimeInp">MINS OR H.MM (E.G. 45+35+1.20)</label>
-              <input class="calc-inp" id="cTimeInp" type="text" inputmode="decimal" placeholder="45+35+65" style="text-align:left; padding-left:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addLogbookTime();}" />
+              <input class="calc-inp" id="cTimeInp" type="text" inputmode="decimal" autocomplete="off" placeholder="45+35+65" style="text-align:left; padding-left:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addLogbookTime();}" />
             </div>
-            <button class="btn" style="height:50px; padding:0 14px; font-size:15px;" onclick="addLogbookTime()">+ ADD</button>
+            <button type="button" class="btn" style="height:50px; padding:0 14px; font-size:15px; flex-shrink:0;" onclick="addLogbookTime()">+ ADD</button>
           </div>
-          <div style="display:flex; gap:6px; margin-bottom:8px;">
-            <button class="tf-btn" style="padding:6px 0; font-size:11.5px;" onclick="undoLogbookTime()">UNDO LAST</button>
-            <button class="tf-btn" style="padding:6px 0; font-size:11.5px; color:var(--red);" onclick="clearLogbookTime()">CLEAR ALL</button>
+          <div style="display:flex; gap:6px; margin-bottom:6px;">
+            <button type="button" class="tf-btn" style="padding:7px 0; font-size:15px; color:var(--sky);" onclick="insertTimeChar('+')">+</button>
+            <button type="button" class="tf-btn" style="padding:7px 0; font-size:15px; color:var(--amber);" onclick="insertTimeChar('-')">−</button>
+            <button type="button" class="tf-btn" style="padding:7px 0; font-size:15px;" onclick="insertTimeChar(':')">:</button>
+            <button type="button" class="tf-btn" style="padding:7px 0; font-size:11px;" onclick="undoLogbookTime()">UNDO</button>
+            <button type="button" class="tf-btn" style="padding:7px 0; font-size:11px; color:var(--red);" onclick="clearLogbookTime()">CLEAR</button>
           </div>
-          <div id="cTimeTape" style="background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:8px 10px; height:115px; overflow-y:auto; font-size:12.5px; color:#cbd5e1; margin-bottom:8px;">
-            <span style="color:var(--muted);">Tape empty — type e.g. 45+35+65 and press Enter</span>
+          <div id="cTimeTape" style="background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:8px 10px; height:105px; overflow-y:auto; overflow-x:hidden; overflow-wrap:break-word; word-break:break-word; line-height:1.4; font-size:12.5px; color:#cbd5e1; margin-bottom:8px;">
+            <span style="color:var(--muted);">Tape empty — type e.g. 45+35+65<br>and press Enter</span>
           </div>
         </div>
         <div class="ap-sec" style="margin-bottom:0;">
@@ -1024,7 +1031,6 @@ MOBILE_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </div>
-
   <script>
   let state = {
     viewMode: "SINGLE",
@@ -1183,19 +1189,19 @@ MOBILE_HTML = """<!DOCTYPE html>
     popModalHistory();
   }
 
-function openCatModal(cat) {
-  ["VFR", "MVFR", "IFR", "LIFR"].forEach(c => {
-    const row = document.getElementById("catRow" + c);
-    if (row) row.classList.toggle("active-cat", c === cat);
-  });
-  document.getElementById("catModal").classList.add("open");
-  pushModalHistory();
-}
+  function openCatModal(cat) {
+    ["VFR", "MVFR", "IFR", "LIFR"].forEach(c => {
+      const row = document.getElementById("catRow" + c);
+      if (row) row.classList.toggle("active-cat", c === cat);
+    });
+    document.getElementById("catModal").classList.add("open");
+    pushModalHistory();
+  }
 
-function closeCatModal() {
-  hideAllModalsOnly();
-  popModalHistory();
-}
+  function closeCatModal() {
+    hideAllModalsOnly();
+    popModalHistory();
+  }
 
   function renderZoomedRunway() {
     if (!state.zoomCtx || !state.data) return;
@@ -1259,15 +1265,6 @@ function closeCatModal() {
   function closeCalcModal() {
     hideAllModalsOnly();
     popModalHistory();
-  }
-
-  function setCalcTab(tab) {
-    document.getElementById("cTabPerf").classList.toggle("active", tab === "PERF");
-    document.getElementById("cTabWind").classList.toggle("active", tab === "WIND");
-    document.getElementById("cTabFuel").classList.toggle("active", tab === "FUEL");
-    document.getElementById("calcPanePerf").style.display = tab === "PERF" ? "flex" : "none";
-    document.getElementById("calcPaneWind").style.display = tab === "WIND" ? "flex" : "none";
-    document.getElementById("calcPaneFuel").style.display = tab === "FUEL" ? "flex" : "none";
   }
 
   function updatePerfCalc() {
@@ -1473,6 +1470,16 @@ function closeCatModal() {
     return `${neg ? "-" : ""}${h}:${String(m).padStart(2, "0")}`;
   }
 
+  function insertTimeChar(ch) {
+    const inp = document.getElementById("cTimeInp");
+    if (!inp) return;
+    const start = inp.selectionStart ?? inp.value.length;
+    const end = inp.selectionEnd ?? inp.value.length;
+    inp.value = inp.value.slice(0, start) + ch + inp.value.slice(end);
+    inp.focus();
+    inp.setSelectionRange(start + 1, start + 1);
+  }
+
   function addLogbookTime() {
     const inp = document.getElementById("cTimeInp");
     const raw = (inp.value || "").replace(/,/g, "+").trim();
@@ -1516,7 +1523,7 @@ function closeCatModal() {
 
     const tape = document.getElementById("cTimeTape");
     if (!logbookEntries.length) {
-      tape.innerHTML = `<span style="color:var(--muted);">Tape empty — type e.g. 45+35+65 and press Enter</span>`;
+      tape.innerHTML = `<span style="color:var(--muted);">Tape empty — type e.g. 45+35+65<br>and press Enter</span>`;
       return;
     }
     let running = 0;
@@ -1530,7 +1537,6 @@ function closeCatModal() {
     }).join("");
     tape.scrollTop = tape.scrollHeight;
   }
-
   function calcSolarTimesUtc(lat, lon) {
     if (lat == null || lon == null) return null;
     const now = new Date();
@@ -1567,7 +1573,6 @@ function closeCatModal() {
     const d = state.data || {};
     const info = (d.airport_info || {})[icao] || {};
     const metar = (d.metar_map || {})[icao] || {};
-    const snow = (d.snowtam_map || {})[icao] || {};
 
     const name = info.name || metar.name || icao;
     const lat = info.lat != null ? info.lat : metar.lat;
@@ -1602,9 +1607,6 @@ function closeCatModal() {
           return `<div class="ap-row"><strong>RWY ${rid}</strong><span>${dimTxt} ${surf ? "• " + surf : ""}</span></div>`;
         }).join("")
       : `<div style="font-size:11.5px; color:var(--muted);">Runway dimensions not cached for this field</div>`;
-
-    const snowSec = document.getElementById("apSnowSec");
-    if (snowSec) snowSec.style.display = "none";
 
     document.getElementById("apModal").classList.add("open");
     pushModalHistory();
@@ -1658,6 +1660,7 @@ function closeCatModal() {
     ["FlightRadar24", "https://" + frHost],
   ];
   document.getElementById("quickLinks").innerHTML = links.map(([l, h]) => `<a class="qlink" href="${h}" target="_blank" rel="noopener noreferrer">${l}</a>`).join("");
+
   function minRwyCode(c) {
     if (!c) return 6;
     const nums = c.split("/").map(Number).filter(n => !isNaN(n));
@@ -1690,17 +1693,17 @@ function closeCatModal() {
     }
   }
 
-let lastInputs = ["BIKF", "BIRK", "BIAR", "BIEG"];
-try {
-  const savedSlots = JSON.parse(localStorage.getItem("iceland_dsp_slots") || "null");
-  if (Array.isArray(savedSlots) && savedSlots.length === 4) {
-    ["depInp", "destInp", "altInp", "alt2Inp"].forEach((id, i) => {
-      const el = document.getElementById(id);
-      if (el && typeof savedSlots[i] === "string") el.value = savedSlots[i];
-    });
-    lastInputs = [...savedSlots];
-  }
-} catch (e) {}
+  let lastInputs = ["BIKF", "BIRK", "BIAR", "BIEG"];
+  try {
+    const savedSlots = JSON.parse(localStorage.getItem("iceland_dsp_slots") || "null");
+    if (Array.isArray(savedSlots) && savedSlots.length === 4) {
+      ["depInp", "destInp", "altInp", "alt2Inp"].forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (el && typeof savedSlots[i] === "string") el.value = savedSlots[i];
+      });
+      lastInputs = [...savedSlots];
+    }
+  } catch (e) {}
 
   function getSlotCodes() {
     return [
@@ -1750,7 +1753,6 @@ try {
         }
       }
     }
-    lastInputs = [...slots];
     lastInputs = [...slots];
     try { localStorage.setItem("iceland_dsp_slots", JSON.stringify(slots)); } catch (e) {}
 
@@ -1833,17 +1835,16 @@ try {
       badgeHtml = `<div class="best-tag ${badge.cls}">${badge.text}</div>`;
     }
 
-   const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
-   const snowRaw = (((state.data.snowtam_map || {})[icao]) || {}).raw || "";
-   const snowHtml = snowRaw
-     ? `<div class="rwy-zoom-snow"><div class="rwy-zoom-snow-lbl">ACTIVE SNOWTAM</div>${snowRaw}</div>`
-     : "";
+    const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
+    const snowRaw = (((state.data.snowtam_map || {})[icao]) || {}).raw || "";
+    const snowHtml = snowRaw
+      ? `<div class="rwy-zoom-snow"><div class="rwy-zoom-snow-lbl">ACTIVE SNOWTAM</div>${snowRaw}</div>`
+      : "";
 
     const card = document.createElement("div");
     card.className = "rwy-card";
     card.innerHTML = `<div class="rwy-top"><div style="flex:1; min-width:0; cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${badgeHtml}<div class="rwy-name">${rwyName} (${String(hdg).padStart(3, "0")}°)</div><div class="rwy-wind">${wLine}</div><div class="rwy-xw" style="color:${xwCol}">XW: ${xw} kt</div><div class="rwy-hw" style="color:${hw >= 0 ? "#e2e8f0" : "#fb923c"}">${hw >= 0 ? "HW: " + hw + "kt" : "TW: " + Math.abs(hw) + "kt"}</div></div>${dialHtml}</div><div class="rwy-temp" style="cursor:pointer;" onclick="openRwyZoom('${icao}','${rwyName}',${hdg},event)">${tempTxt}</div>${snowHtml}<div class="rwy-bottom" onclick="openApModal('${icao}')" role="button" tabindex="0" aria-label="Open airport frequencies and info">${condHtml}<div class="rwy-footer"><span class="rwy-freq">${freqTxt}</span><span class="rwy-more">${icao} • MORE ↗</span></div></div>`;
     return card;
-
   }
 
   function formatWindSummary(icao) {
@@ -1908,6 +1909,7 @@ try {
         grid.appendChild(buildRunwayCard(evaluated[0], true));
       });
     }
+
     const feed = document.getElementById("feedArea");
     feed.innerHTML = "";
     const selectedCode = !isAll ? (slots[state.activeSlot] || d.dest) : null;
@@ -1928,7 +1930,6 @@ try {
     });
     updateStatusBar();
   }
-
   let wxAnimState = {
     hdgUp: true,
     radarOn: true,
@@ -2109,7 +2110,6 @@ try {
     loadRadarFramesForAirport(icao, mins);
   }
 
-
   function renderRoseSvg(samples, rwyName, hdg) {
     const svg = document.getElementById("roseSvg");
     const colors = ["#38bdf8", "#4ade80", "#facc15", "#f87171"];
@@ -2237,8 +2237,8 @@ try {
       });
       prevTxt = `${String(Math.round(bestSector * 22.5)).padStart(3, "0")}°`;
     }
- document.getElementById("roseStats").innerHTML =
-   `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW: ${maxXw}kt</span><span>OBS:${samples.length}</span>`;
+    document.getElementById("roseStats").innerHTML =
+      `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW: ${maxXw}kt</span><span>OBS:${samples.length}</span>`;
 
     renderSpeedSparkline(samples);
   }
@@ -2369,6 +2369,7 @@ try {
 
     wxAnimState.rafId = requestAnimationFrame(tick);
   }
+
   function renderSpeedSparkline(samples) {
     const svg = document.getElementById("sparkSvg");
     if (!svg) return;
@@ -2393,7 +2394,6 @@ try {
     let sHtml = "";
     [maxVal, Math.round(maxVal / 2)].forEach(val => {
       const y = getY(val).toFixed(1);
-      sHtml += `<line x1="${padL}" y1="${y}" x2="${320 - padR}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
       sHtml += `<text x="${padL - 4}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="8" font-family="monospace">${val}</text>`;
     });
 
@@ -2489,8 +2489,9 @@ try {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script></body></html>
 """
+
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v78";
+const CACHE_NAME = "iceland-dispatch-v80";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
@@ -2637,6 +2638,7 @@ if __name__ == "__main__":
     threading.Thread(target=background_awos_loop, daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
     ThreadingHTTPServer(("0.0.0.0", port), MobileHandler).serve_forever()
+
 
 
 
