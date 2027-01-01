@@ -629,6 +629,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rwy-zoom-wrap .rwy-zoom-snow { display:block; background:#0f172a; border:1px solid rgba(250,204,21,0.45); border-radius:8px; padding:8px 10px; font-size:0.46em; line-height:1.4; color:#fde047; overflow-y:auto; max-height:24vh; overflow-wrap:anywhere; margin:4px 0; }
   .rwy-zoom-snow-lbl { font-size:0.85em; font-weight:800; color:var(--amber); letter-spacing:0.4px; margin-bottom:3px; }  
   .info-list { font-size:14px; line-height:1.55; color:#cbd5e1; margin-bottom:10px; }
+  .ap-scroll { flex:1; min-height:0; overflow-y:auto; padding-right:2px; }
   .ap-sec { background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
   .ap-sec-hdr { font-size:11.5px; font-weight:800; color:var(--sky); letter-spacing:0.5px; margin-bottom:8px; }
   .ap-grid, .ap-row, .calc-res { font-size:14.5px; padding:6px 0; }
@@ -1007,21 +1008,19 @@ MOBILE_HTML = """<!DOCTYPE html>
         </div>
         <button class="rose-close" onclick="closeApModal()" aria-label="Close">✕</button>
       </div>
-      <div class="ap-sec">
-        <div class="ap-sec-hdr">DAYLIGHT &amp; CIVIL TWILIGHT (UTC TODAY)</div>
-        <div class="ap-grid" id="apSolarGrid"></div>
-      </div>
-      <div class="ap-sec">
-        <div class="ap-sec-hdr">FREQUENCIES</div>
-        <div class="ap-grid" id="apFreqGrid"></div>
-      </div>
-      <div class="ap-sec">
-        <div class="ap-sec-hdr">RUNWAYS &amp; DIMENSIONS</div>
-        <div id="apRwyList"></div>
-      </div>
-      <div class="ap-sec" id="apSnowSec" style="display:none; margin-bottom:0;">
-        <div class="ap-sec-hdr" style="color:var(--amber);">ACTIVE SNOWTAM</div>
-        <div id="apSnowTxt" style="font-size:12.5px; line-height:1.45; color:#fde047; overflow-wrap:anywhere;"></div>
+      <div class="ap-scroll">
+        <div class="ap-sec">
+          <div class="ap-sec-hdr">DAYLIGHT &amp; CIVIL TWILIGHT (UTC TODAY)</div>
+          <div class="ap-grid" id="apSolarGrid"></div>
+        </div>
+        <div class="ap-sec">
+          <div class="ap-sec-hdr">FREQUENCIES</div>
+          <div class="ap-grid" id="apFreqGrid"></div>
+        </div>
+        <div class="ap-sec" style="margin-bottom:0;">
+          <div class="ap-sec-hdr">RUNWAYS &amp; DIMENSIONS</div>
+          <div id="apRwyList"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -2489,7 +2488,7 @@ try {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v76";
+const CACHE_NAME = "iceland-dispatch-v77";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
