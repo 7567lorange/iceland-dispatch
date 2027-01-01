@@ -1691,7 +1691,17 @@ function closeCatModal() {
     }
   }
 
-  let lastInputs = ["BIKF", "BIRK", "BIAR", "BIEG"];
+let lastInputs = ["BIKF", "BIRK", "BIAR", "BIEG"];
+try {
+  const savedSlots = JSON.parse(localStorage.getItem("iceland_dsp_slots") || "null");
+  if (Array.isArray(savedSlots) && savedSlots.length === 4) {
+    ["depInp", "destInp", "altInp", "alt2Inp"].forEach((id, i) => {
+      const el = document.getElementById(id);
+      if (el && typeof savedSlots[i] === "string") el.value = savedSlots[i];
+    });
+    lastInputs = [...savedSlots];
+  }
+} catch (e) {}
 
   function getSlotCodes() {
     return [
@@ -1742,6 +1752,8 @@ function closeCatModal() {
       }
     }
     lastInputs = [...slots];
+    lastInputs = [...slots];
+    try { localStorage.setItem("iceland_dsp_slots", JSON.stringify(slots)); } catch (e) {}
 
     const resp = await fetch(`/api/briefing?dep=${dep}&dest=${dest}&extras=${encodeURIComponent(extras)}`);
     state.data = await resp.json();
@@ -2477,7 +2489,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v75";
+const CACHE_NAME = "iceland-dispatch-v76";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
