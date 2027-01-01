@@ -1794,6 +1794,10 @@ MOBILE_HTML = """<!DOCTYPE html>
     const base = awos && (awos.default || Object.values(awos.runways || {})[0]);
     const rs = (awos && awos.runways && awos.runways[rwyName]) ? awos.runways[rwyName] : base;
 
+    const usingAwos = Boolean(rs);
+    const mAge = (!usingAwos && metar) ? getMetarAgeInfo(metar) : null;
+    const oldMetarMins = (mAge && mAge.ageMins >= 120) ? mAge.ageMins : 0;
+
     const rd = rs ? rs.wdir : (metar ? metar.wdir : null);
     const wsp = rs ? rs.wspd : (metar ? (metar.wspd || 0) : 0);
     const wgs = rs ? rs.wgst : (metar ? metar.wgst : null);
@@ -1812,11 +1816,11 @@ MOBILE_HTML = """<!DOCTYPE html>
     const tailwindPenalty = hw < 0 ? Math.abs(hw) * 25 : 0;
     const score = (rwyccMin * 1000) - tailwindPenalty - (xw * 4) + hw;
 
-    return { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin, score };
+    return { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin, score, usingAwos, oldMetarMins };
   }
 
   function buildRunwayCard(ev, showFavoredBadge) {
-    const { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin } = ev;
+    const { icao, rwyName, hdg, rs, metar, rd, wsp, wgs, hw, xw, cond, rwyccMin, oldMetarMins } = ev;
     const { cautionXw, maxXw } = getCrosswindLimits();
     const xwCol = xw > maxXw ? "var(--red)" : (xw > cautionXw ? "var(--amber)" : "var(--green)");
     const dialCol = (xw > maxXw || hw <= -10) ? "var(--red)" : ((xw > cautionXw || hw <= -7) ? "var(--amber)" : "var(--green)");
@@ -1852,6 +1856,11 @@ MOBILE_HTML = """<!DOCTYPE html>
       const badge = getFavoredBadge(xw, rwyccMin);
       badgeHtml = `<div class="best-tag ${badge.cls}">${badge.text}</div>`;
     }
+    if (oldMetarMins >= 120) {
+      const hrs = Math.floor(oldMetarMins / 60);
+      const cls = oldMetarMins >= 180 ? "warning" : "caution";
+      badgeHtml += `<div class="best-tag ${cls}" style="margin-left:${showFavoredBadge ? '4px' : '0'};">⚠ OLD METAR (${hrs}h+)</div>`;
+    }
 
     const freqTxt = ((state.data.freq_cache || {})[icao]) || "";
     const snowRaw = (((state.data.snowtam_map || {})[icao]) || {}).raw || "";
@@ -1870,12 +1879,17 @@ MOBILE_HTML = """<!DOCTYPE html>
     const awos = (d.awos_map || {})[icao];
     const metar = (d.metar_map || {})[icao];
     const base = awos && (awos.default || Object.values(awos.runways || {})[0]);
+    const isAwos = Boolean(base);
+    const mAge = (!isAwos && metar) ? getMetarAgeInfo(metar) : null;
+    const isOldMetar = Boolean(mAge && mAge.ageMins >= 120);
+
     const wd = base ? base.wdir : (metar ? metar.wdir : null);
     const ws = base ? base.wspd : (metar ? (metar.wspd || 0) : 0);
     const wg = base ? base.wgst : (metar ? metar.wgst : null);
     const wTxt = (wd === "CALM" || ws === 0) ? "CALM" : `${typeof wd === "number" ? String(wd).padStart(3, "0") + "°" : (wd || "VRB")}/${ws}${wg ? "G" + wg : ""}kt`;
-    return { wTxt, isAwos: Boolean(base) };
+    return { wTxt, isAwos, isOldMetar, ageMins: mAge ? mAge.ageMins : 0 };
   }
+
 function parseDtgToUtcMs(dd, hh, mm, refMs = Date.now()) {
   const ref = new Date(refMs);
   let y = ref.getUTCFullYear();
@@ -1894,7 +1908,7 @@ function parseDtgToUtcMs(dd, hh, mm, refMs = Date.now()) {
 function getMetarAgeInfo(mObj) {
   let obsMs = typeof mObj.obsTime === "number" ? mObj.obsTime * 1000 : null;
   if (!obsMs && mObj.rawOb) {
-    const m = mObj.rawOb.match(/\b(\d{2})(\d{2})(\d{2})Z\b/);
+    const m = mObj.rawOb.match(/(\\d{2})(\\d{2})(\\d{2})Z/);
     if (m) obsMs = parseDtgToUtcMs(+m[1], +m[2], +m[3]);
   }
   if (!obsMs) return null;
@@ -1904,21 +1918,19 @@ function getMetarAgeInfo(mObj) {
   const mins = ageMins % 60;
   const ageTxt = hrs > 0 ? `${hrs}h ${mins}m OLD` : `${ageMins}m OLD`;
 
-  // Standard METARs update every 30-60 mins; >75m is aging, >180m (3h) is definitely old
-  if (ageMins >= 180) return { cls: "age-old", label: `⚠ METAR ${ageTxt}`, isOld: true };
-  if (ageMins >= 75)  return { cls: "age-warn", label: `METAR ${ageTxt}`, isOld: false };
-  return { cls: "age-ok", label: `${ageMins}m ago`, isOld: false };
+  if (ageMins >= 180) return { cls: "age-old", label: `⚠ METAR ${ageTxt}`, isOld: true, ageMins };
+  if (ageMins >= 75)  return { cls: "age-warn", label: `METAR ${ageTxt}`, isOld: false, ageMins };
+  return { cls: "age-ok", label: `${ageMins}m ago`, isOld: false, ageMins };
 }
 
 function getTafStatusInfo(tafObj) {
   const raw = tafObj.rawTAF || "";
-  // Match valid period e.g. 3117/3119 or 0118/0218
-  const m = raw.match(/\b(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
+  const m = raw.match(/(\\d{2})(\\d{2})\/(\\d{2})(\\d{2})/);
   if (!m) return null;
 
   const startMs = parseDtgToUtcMs(+m[1], +m[2], 0);
   let endMs = parseDtgToUtcMs(+m[3], +m[4], 0);
-  if (endMs < startMs) endMs += 86400000; // Month rollover safeguard
+  if (endMs < startMs) endMs += 86400000;
 
   const now = Date.now();
   if (now > endMs) {
@@ -1961,8 +1973,11 @@ function getTafStatusInfo(tafObj) {
 
     if (!isAll) {
       const t = slots[state.activeSlot] || d.dest;
-      const { wTxt, isAwos } = formatWindSummary(t);
-      document.getElementById("windBanner").innerHTML = `${t}: ${wTxt} ${isAwos ? "[ISAVIA AWOS]" : "[METAR]"}`;
+      const { wTxt, isAwos, isOldMetar, ageMins } = formatWindSummary(t);
+      const srcTag = isAwos
+        ? "[ISAVIA AWOS]"
+        : (isOldMetar ? `<span style="color:var(--red)">[⚠ METAR ${Math.floor(ageMins / 60)}h+ OLD]</span>` : "[METAR]");
+      document.getElementById("windBanner").innerHTML = `${t}: ${wTxt} ${srcTag}`;
       const rwys = (d.runway_cache || {})[t] || [];
       rwys.forEach(([rwyName, hdg]) => {
         const ev = evaluateRunway(t, rwyName, hdg);
@@ -2584,7 +2599,7 @@ function getTafStatusInfo(tafObj) {
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v85";
+const CACHE_NAME = "iceland-dispatch-v86";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
