@@ -1978,7 +1978,7 @@ MOBILE_HTML = """<!DOCTYPE html>
     const d = state.data || {};
     const metar = (d.metar_map || {})[icao] || {};
     const raw = String(metar.rawOb || "").toUpperCase();
-    if (/(?:^|\s)(?:-|\+|VC)?(?:SH|BL|DR)?(?:SN|SG|GS|GR|PL|IC)(?:\s|$)/.test(raw)) return "SNOW";
+    if (/(?:^|\s)(?:-|\+|VC)?(?:TS|SH|BL|DR|FZ|MI|PR|BC)*(?:RA|DZ)*(?:SN|SG|GS|GR|PL|IC)(?:RA|DZ)*(?:\s|$)/.test(raw)) return "SNOW";
     if (/(?:^|\s)(?:-|\+|VC)?(?:TS|SH|FZ)?(?:RA|DZ)(?:\s|$)/.test(raw)) return "RAIN";
     const temp = metar.temp;
     if (/(?:^|\s)(?:BR|FG)(?:\s|$)/.test(raw)) return (typeof temp === "number" && temp <= 1) ? "SNOW" : "RAIN";
@@ -2491,7 +2491,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v82";
+const CACHE_NAME = "iceland-dispatch-v83";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
