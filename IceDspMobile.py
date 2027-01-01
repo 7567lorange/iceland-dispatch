@@ -658,6 +658,12 @@ MOBILE_HTML = """<!DOCTYPE html>
   .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
   .feed-hdr { color:var(--sky); font-weight:800; font-size:0.95em; margin-bottom:4px; }
   .flt-cat { display:inline-block; padding:1px 6px; border-radius:4px; font-size:0.82em; font-weight:800; margin-left:6px; letter-spacing:0.4px; }
+  .wx-age { display:inline-block; padding:2px 7px; border-radius:4px; font-size:0.78em; font-weight:800; margin-left:6px; letter-spacing:0.3px; }
+  .age-ok { background:rgba(74,222,128,0.14); color:#4ade80; border:1px solid rgba(74,222,128,0.35); }
+  .age-warn { background:rgba(250,204,21,0.18); color:#facc15; border:1px solid rgba(250,204,21,0.45); }
+  .age-old { background:rgba(248,113,113,0.22); color:#f87171; border:1px solid rgba(248,113,113,0.55); }
+  .feed-card.has-stale { border-color: rgba(248, 113, 113, 0.55); }
+  .stale-txt { opacity: 0.72; }
   .cat-VFR { background:rgba(74,222,128,0.18); color:#4ade80; border:1px solid rgba(74,222,128,0.45); }
   .cat-MVFR { background:rgba(56,189,248,0.18); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); }
   .cat-IFR { background:rgba(248,113,113,0.2); color:#f87171; border:1px solid rgba(248,113,113,0.5); }
@@ -1870,6 +1876,63 @@ MOBILE_HTML = """<!DOCTYPE html>
     const wTxt = (wd === "CALM" || ws === 0) ? "CALM" : `${typeof wd === "number" ? String(wd).padStart(3, "0") + "°" : (wd || "VRB")}/${ws}${wg ? "G" + wg : ""}kt`;
     return { wTxt, isAwos: Boolean(base) };
   }
+function parseDtgToUtcMs(dd, hh, mm, refMs = Date.now()) {
+  const ref = new Date(refMs);
+  let y = ref.getUTCFullYear();
+  let m = ref.getUTCMonth();
+  // Handle month rollover (e.g., Dec 31 seen on Jan 1)
+  if (dd > 20 && ref.getUTCDate() < 10) {
+    m -= 1;
+    if (m < 0) { m = 11; y -= 1; }
+  } else if (dd < 10 && ref.getUTCDate() > 20) {
+    m += 1;
+    if (m > 11) { m = 0; y += 1; }
+  }
+  return Date.UTC(y, m, dd, hh, mm, 0);
+}
+
+function getMetarAgeInfo(mObj) {
+  let obsMs = typeof mObj.obsTime === "number" ? mObj.obsTime * 1000 : null;
+  if (!obsMs && mObj.rawOb) {
+    const m = mObj.rawOb.match(/\b(\d{2})(\d{2})(\d{2})Z\b/);
+    if (m) obsMs = parseDtgToUtcMs(+m[1], +m[2], +m[3]);
+  }
+  if (!obsMs) return null;
+
+  const ageMins = Math.max(0, Math.floor((Date.now() - obsMs) / 60000));
+  const hrs = Math.floor(ageMins / 60);
+  const mins = ageMins % 60;
+  const ageTxt = hrs > 0 ? `${hrs}h ${mins}m OLD` : `${ageMins}m OLD`;
+
+  // Standard METARs update every 30-60 mins; >75m is aging, >180m (3h) is definitely old
+  if (ageMins >= 180) return { cls: "age-old", label: `⚠ METAR ${ageTxt}`, isOld: true };
+  if (ageMins >= 75)  return { cls: "age-warn", label: `METAR ${ageTxt}`, isOld: false };
+  return { cls: "age-ok", label: `${ageMins}m ago`, isOld: false };
+}
+
+function getTafStatusInfo(tafObj) {
+  const raw = tafObj.rawTAF || "";
+  // Match valid period e.g. 3117/3119 or 0118/0218
+  const m = raw.match(/\b(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
+  if (!m) return null;
+
+  const startMs = parseDtgToUtcMs(+m[1], +m[2], 0);
+  let endMs = parseDtgToUtcMs(+m[3], +m[4], 0);
+  if (endMs < startMs) endMs += 86400000; // Month rollover safeguard
+
+  const now = Date.now();
+  if (now > endMs) {
+    const expMins = Math.floor((now - endMs) / 60000);
+    const hrs = Math.floor(expMins / 60);
+    const expTxt = hrs > 0 ? `${hrs}h ${expMins % 60}m AGO` : `${expMins}m AGO`;
+    return { cls: "age-old", label: `⚠ TAF EXPIRED (${expTxt})`, isExpired: true };
+  }
+  const remMins = Math.floor((endMs - now) / 60000);
+  if (remMins <= 45) {
+    return { cls: "age-warn", label: `TAF EXPIRES IN ${remMins}m`, isExpired: false };
+  }
+  return null;
+}
 
   function render() {
     const d = state.data;
@@ -1930,16 +1993,34 @@ MOBILE_HTML = """<!DOCTYPE html>
       : d.airports;
     orderedFeedAirports.forEach(icao => {
       const mObj = (d.metar_map || {})[icao] || {};
+      const tObj = (d.taf_map || {})[icao] || {};
       const m = mObj.rawOb || "No METAR";
-      const cat = mObj.fltCat || "";
-      const catHtml = cat ? `<span class="flt-cat cat-${cat}" onclick="openCatModal('${cat}')" role="button" tabindex="0" title="Tap for flight category thresholds">${cat}</span>` : "";
-      const tf = ((d.taf_map || {})[icao] || {}).rawTAF || "No TAF";
+      const tf = tObj.rawTAF || "No TAF";
       const s = ((d.snowtam_map || {})[icao] || {}).raw || "";
+
+      const mAge = mObj.rawOb ? getMetarAgeInfo(mObj) : null;
+      const tStat = tObj.rawTAF ? getTafStatusInfo(tObj) : null;
+      const isStale = (mAge && mAge.isOld) || (tStat && tStat.isExpired);
+
+      const cat = mObj.fltCat || "";
+      const catHtml = cat
+        ? `<span class="flt-cat cat-${cat}" onclick="openCatModal('${cat}')" role="button" tabindex="0" title="Tap for flight category thresholds">${cat}${mAge && mAge.isOld ? " (OLD)" : ""}</span>`
+        : "";
+
+      const mBadge = mAge ? `<span class="wx-age ${mAge.cls}">${mAge.label}</span>` : "";
+      const tBadge = tStat ? `<span class="wx-age ${tStat.cls}">${tStat.label}</span>` : "";
+
       const div = document.createElement("div");
-      div.className = "feed-card";
-      div.innerHTML = `<div class="feed-hdr">${icao}${catHtml}</div><div><span class="lbl">METAR:</span> ${m}</div><div><span class="lbl">TAF:</span> ${tf}</div>${s ? `<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>` : ""}`;
+      div.className = `feed-card${isStale ? " has-stale" : ""}`;
+      div.innerHTML = `
+        <div class="feed-hdr">${icao}${catHtml}${mBadge}${tBadge}</div>
+        <div class="${mAge && mAge.isOld ? "stale-txt" : ""}"><span class="lbl">METAR:</span> ${m}</div>
+        <div class="${tStat && tStat.isExpired ? "stale-txt" : ""}"><span class="lbl">TAF:</span> ${tf}</div>
+        ${s ? `<div class="snowtam"><span class="lbl">SNOWTAM:</span> ${s}</div>` : ""}
+      `;
       feed.appendChild(div);
     });
+
     updateStatusBar();
   }
   let wxAnimState = {
@@ -2503,7 +2584,7 @@ MOBILE_HTML = """<!DOCTYPE html>
 """
 
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v84";
+const CACHE_NAME = "iceland-dispatch-v85";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
