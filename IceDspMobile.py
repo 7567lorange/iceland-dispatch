@@ -2223,7 +2223,9 @@ try {
     html += `<text x="0" y="3" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800" font-family="monospace">${rwyNumStr}</text>`;
     html += `</g>`;
     html += `</g>`;
-
+    html += `<g transform="rotate(${rwyRot})">`;
+    html += `<path d="M 0 53 L 1.8 59 L 11 64 L 11 66.5 L 1.8 64 L 1.8 70 L 5 72.5 L 5 74.5 L 0 73 L -5 74.5 L -5 72.5 L -1.8 70 L -1.8 64 L -11 66.5 L -11 64 L -1.8 59 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="0.9" stroke-linejoin="round" opacity="0.95" />`;
+    html += `</g>`;
     html += `<circle cx="0" cy="0" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5" />`;
     svg.innerHTML = html;
 
@@ -2488,7 +2490,7 @@ try {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v77";
+const CACHE_NAME = "iceland-dispatch-v78";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
