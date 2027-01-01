@@ -2221,8 +2221,8 @@ function closeCatModal() {
       });
       prevTxt = `${String(Math.round(bestSector * 22.5)).padStart(3, "0")}°`;
     }
-    document.getElementById("roseStats").innerHTML =
-      `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW: ${maxXw}kt</span><span>N=${samples.length}</span>`;
+ document.getElementById("roseStats").innerHTML =
+   `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW: ${maxXw}kt</span><span>OBS:${samples.length}</span>`;
 
     renderSpeedSparkline(samples);
   }
@@ -2474,7 +2474,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v71";
+const CACHE_NAME = "iceland-dispatch-v72";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
