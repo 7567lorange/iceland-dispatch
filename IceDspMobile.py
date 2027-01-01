@@ -612,9 +612,9 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rose-backdrop { position:fixed; inset:0; background:rgba(2,6,23,0.84); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:12px; z-index:200; }
   .rose-backdrop.open { display:flex; }
   .rose-modal { width:94vw; max-width:480px; height:76vh; max-height:88vh; background:var(--panel); border:2px solid var(--sky); border-radius:14px; padding:18px 16px; box-shadow:0 20px 50px rgba(0,0,0,0.85); font-family:"SF Mono",Menlo,monospace; display:flex; flex-direction:column; justify-content:space-between; overflow-y:auto; }
-  .rose-hdr { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px; flex-shrink:0; }
-  .rose-title { font-weight:800; font-size:17px; color:#f8fafc; }
-  .rose-sub { font-size:11.5px; color:var(--muted); margin-top:2px; }
+  .rose-hdr > div:first-child { min-width: 0; flex: 1; }
+  .rose-title { font-weight: 800; font-size: 16px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rose-sub { font-size: 11px; color: var(--muted); margin-top: 2px; height: 15px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rose-hdr-btns { display:flex; align-items:center; gap:6px; flex-shrink:0; }
   .layer-pill { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:6px; padding:5px 8px; font-family:"SF Mono",Menlo,monospace; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .layer-pill.on { background:rgba(56,189,248,0.18); border-color:var(--sky); color:var(--sky); }
@@ -648,7 +648,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rose-legend { display:flex; justify-content:space-between; gap:4px; font-size:11px; color:#cbd5e1; margin-bottom:6px; flex-shrink:0; }
   .leg-item { display:flex; align-items:center; gap:4px; }
   .leg-dot { width:9px; height:9px; border-radius:2px; display:inline-block; }
-  .rose-stats { display: flex; justify-content: space-between; align-items: center; gap: 4px; background: #0f172a; border-radius: 8px; padding: 9px 8px; font-size: 13.5px; color: var(--sky); font-weight: 800; white-space: nowrap; flex-shrink: 0; }
+  .rose-stats { display: flex; justify-content: space-between; align-items: center; gap: 2px; background: #0f172a; border-radius: 8px; padding: 8px 6px; font-size: clamp(11px, 3.1vw, 13.5px); color: var(--sky); font-weight: 800; white-space: nowrap; flex-shrink: 0; overflow: hidden; }
   .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
   .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:0.93em; }
   .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
@@ -2222,7 +2222,7 @@ function closeCatModal() {
       prevTxt = `${String(Math.round(bestSector * 22.5)).padStart(3, "0")}°`;
     }
     document.getElementById("roseStats").innerHTML =
-      `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW MAX: ${maxXw}kt</span><span>N=${samples.length}</span>`;
+      `<span>PREV: ${prevTxt}</span><span>MAX: ${maxGust}kt</span><span>XW: ${maxXw}kt</span><span>N=${samples.length}</span>`;
 
     renderSpeedSparkline(samples);
   }
@@ -2474,7 +2474,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v70";
+const CACHE_NAME = "iceland-dispatch-v71";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
