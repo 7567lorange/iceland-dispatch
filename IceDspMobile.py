@@ -648,7 +648,7 @@ MOBILE_HTML = """<!DOCTYPE html>
   .rose-legend { display:flex; justify-content:space-between; gap:4px; font-size:11px; color:#cbd5e1; margin-bottom:6px; flex-shrink:0; }
   .leg-item { display:flex; align-items:center; gap:4px; }
   .leg-dot { width:9px; height:9px; border-radius:2px; display:inline-block; }
-  .rose-stats { display:flex; justify-content:space-between; background:#0f172a; border-radius:8px; padding:8px 10px; font-size:12px; color:var(--sky); font-weight:700; flex-shrink:0; }
+  .rose-stats { display: flex; justify-content: space-between; align-items: center; gap: 4px; background: #0f172a; border-radius: 8px; padding: 9px 8px; font-size: 13.5px; color: var(--sky); font-weight: 800; white-space: nowrap; flex-shrink: 0; }
   .quick-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
   .qlink { display:block; text-align:center; text-decoration:none; background:#334155; color:white; padding:11px 8px; border-radius:8px; font-weight:700; font-size:0.93em; }
   .feed-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; font-family:"SF Mono",Menlo,monospace; font-size:0.84em; line-height:1.45; overflow-wrap:anywhere; }
@@ -2055,19 +2055,21 @@ function closeCatModal() {
     }
   }
 
-  async function loadAndRenderWindRose() {
+  async function loadAndRenderWindRose(isSilentRefresh = false) {
     const { icao, rwyName, hdg, mins } = state.roseCtx;
     document.getElementById("roseTitle").textContent = `${icao} — ${rwyName} (${String(hdg).padStart(3, "0")}°)`;
-    document.getElementById("roseSub").textContent = `LAST ${mins} MIN • LOADING...`;
+    if (!isSilentRefresh) {
+      document.getElementById("roseSub").textContent = `${mins}M • LOADING...`;
+    }
 
     let samples = [];
-    let source = "ISAVIA AWOS";
+    let source = "AWOS";
 
     try {
       const resp = await fetch(`/api/windrose?icao=${icao}&rwy=${encodeURIComponent(rwyName)}&mins=${mins}`);
       const res = await resp.json();
       samples = res.samples || [];
-      source = res.source || source;
+      source = (res.source || "ISAVIA AWOS").replace("ISAVIA ", "");
     } catch (e) {}
 
     const cutoff = Date.now() - mins * 60 * 1000;
@@ -2088,10 +2090,11 @@ function closeCatModal() {
     wxAnimState.windSpd = (liveEv.wgs || liveEv.wsp) || (latest.wgst || latest.wspd || 0);
     wxAnimState.wxType = detectWeatherType(icao);
 
-    document.getElementById("roseSub").textContent = `LAST ${mins} MIN • ${source} • WX: ${wxAnimState.wxType}`;
+    document.getElementById("roseSub").textContent = `LAST ${mins}M • ${source} • WX: ${wxAnimState.wxType}`;
     renderRoseSvg(samples, rwyName, hdg);
     loadRadarFramesForAirport(icao, mins);
   }
+
 
   function renderRoseSvg(samples, rwyName, hdg) {
     const svg = document.getElementById("roseSvg");
@@ -2429,7 +2432,7 @@ function closeCatModal() {
         try { localStorage.setItem("iceland_dsp_cache", JSON.stringify(state.data)); } catch (e) {}
         updateStatusBar();
         if (document.getElementById("rwyZoomModal").classList.contains("open")) renderZoomedRunway();
-        if (document.getElementById("roseModal").classList.contains("open")) loadAndRenderWindRose();
+        if (document.getElementById("roseModal").classList.contains("open")) loadAndRenderWindRose(true);
       }
     } catch (err) {
       state.isFetching = false;
@@ -2471,7 +2474,7 @@ function closeCatModal() {
 </script></body></html>
 """
 SW_JS = """
-const CACHE_NAME = "iceland-dispatch-v69";
+const CACHE_NAME = "iceland-dispatch-v70";
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(["/", "/manifest.json", "/icon.png"])));
